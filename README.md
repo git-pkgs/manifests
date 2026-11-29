@@ -86,7 +86,7 @@ func main() {
 | rpm | *.spec | |
 | swift | Package.swift, Package@swift-*.swift | Package.resolved |
 | vagrant | Vagrantfile | |
-| vcpkg | vcpkg.json | |
+| vcpkg | vcpkg.json, ports/*/CONTROL | |
 
 ### Swift output
 
@@ -100,6 +100,18 @@ doesn't match a declared package or local target, every dependency keeps the
 
 `Package.resolved` pins are `Direct: false`, since the file doesn't record which
 pins are direct. A pin with no release version uses its revision as `Version`.
+
+### vcpkg CONTROL output
+
+Classic vcpkg ports declare their dependencies in `ports/<port>/CONTROL`. The
+first paragraph sets the package `Name` from `Source` and `Version` from
+`Version`. Its `Build-Depends` entries are runtime dependencies. Each later
+`Feature` paragraph contributes its `Build-Depends` with optional scope, under a
+`Feature/<feature>/Build-Depends/<name>` location. Requested features such as
+`core` and `ssl` in `curl[core,ssl]` go in `Extras`. A platform qualifier such
+as `(!windows&!osx)` goes in `Marker` without being evaluated. A port enabling
+one of its own features, such as `curl[openssl]` inside the curl port, is not
+reported as a dependency.
 
 ### APM output
 

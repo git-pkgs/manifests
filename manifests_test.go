@@ -703,6 +703,12 @@ func TestIdentifyFiles(t *testing.T) {
 		{"pyproject.toml", "pypi", Manifest, true},
 		{"poetry.lock", "pypi", Lockfile, true},
 
+		// vcpkg
+		{"vcpkg.json", "vcpkg", Manifest, true},
+		{"ports/curl/CONTROL", "vcpkg", Manifest, true},
+		{"vcpkg/ports/zlib/CONTROL", "vcpkg", Manifest, true},
+		{"CONTROL", "", "", false},
+
 		// maven
 		{"pom.xml", "maven", Manifest, true},
 
