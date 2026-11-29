@@ -7,7 +7,7 @@ import (
 )
 
 func TestPipInspectDeplock(t *testing.T) {
-	depMap := parseFixture(t, "../../testdata/pypi/pip-inspect.deplock", "pip-inspect.deplock", &pipInspectParser{}, 6)
+	depMap := parseFixture(t, "../../testdata/pypi/pip-inspect.deplock", "pip-inspect.deplock", &pipInspectParser{}, 7)
 
 	if _, ok := depMap[""]; ok {
 		t.Error("entry without a name should be skipped")
@@ -35,6 +35,11 @@ func TestPipInspectDeplock(t *testing.T) {
 		{
 			name: "example-app", version: "0.1.0", direct: true,
 			source: core.Source{Kind: core.SourcePath, Value: "/src/example-app"},
+		},
+		{
+			name: "local-wheel", version: "1.0.0", direct: true,
+			integrity: "sha256-0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0",
+			source:    core.Source{Kind: core.SourcePath, Value: "/src/local-wheel/dist/local_wheel-1.0.0-py3-none-any.whl"},
 		},
 	}
 	for _, tt := range tests {

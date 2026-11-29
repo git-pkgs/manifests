@@ -97,6 +97,24 @@
     },
     {
       "metadata": {
+        "metadata_version": "2.1",
+        "name": "local-wheel",
+        "version": "1.0.0"
+      },
+      "metadata_location": "/venv/lib/python3.12/site-packages/local_wheel-1.0.0.dist-info",
+      "direct_url": {
+        "url": "file:///src/local-wheel/dist/local_wheel-1.0.0-py3-none-any.whl",
+        "archive_info": {
+          "hashes": {
+            "sha256": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
+          }
+        }
+      },
+      "installer": "pip",
+      "requested": true
+    },
+    {
+      "metadata": {
         "metadata_version": "2.1"
       },
       "metadata_location": "/venv/lib/python3.12/site-packages/broken.dist-info",

@@ -691,6 +691,7 @@ func TestIdentifyFiles(t *testing.T) {
 		{"requirements.frozen", "pypi", Manifest, true},
 		{"requirements.in", "pypi", Manifest, true},
 		{"requirements-dev.in", "pypi", Manifest, true},
+		{"dev-requirements.in", "pypi", Manifest, true},
 		{"requirements/test.in", "pypi", Manifest, true},
 		{"requirements/ci/lint.in", "pypi", Manifest, true},
 		{"requirements.rb", "", "", false},

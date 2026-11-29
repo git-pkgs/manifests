@@ -28,7 +28,7 @@ func init() {
 			core.ExactMatch("requirements.txt", "requirements.frozen"),
 			core.GlobMatch("*requirements*.txt"),
 			core.GlobMatch("requirements/*.txt"),
-			core.GlobMatch("requirements*.in"),
+			core.GlobMatch("*requirements*.in"),
 			core.CustomMatch(requirementsDirInMatch),
 		))
 

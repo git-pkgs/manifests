@@ -12,7 +12,7 @@ func TestPythonRequirementsInFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{
-		"requirements.in", "requirements-dev.in", "requirements/test.in",
+		"requirements.in", "requirements-dev.in", "dev-requirements.in", "requirements/test.in",
 		"requirements/ci/lint.in", "services/api/requirements/test.in",
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -74,7 +74,7 @@ func TestPythonPipInspectDeplock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Ecosystem != "pypi" || got.Kind != Lockfile || len(got.Dependencies) != 6 {
+	if got.Ecosystem != "pypi" || got.Kind != Lockfile || len(got.Dependencies) != 7 {
 		t.Fatalf("got %s %s with %d dependencies", got.Ecosystem, got.Kind, len(got.Dependencies))
 	}
 	first := got.Dependencies[0]

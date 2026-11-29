@@ -70,19 +70,20 @@ func (p *pipInspectParser) Parse(filename string, content []byte) (*core.Result,
 }
 
 func pipInspectSource(direct *pipInspectDirectURL) core.Source {
-	switch {
-	case direct.URL == "":
+	if direct.URL == "" {
 		return core.Source{}
-	case direct.VCSInfo != nil && direct.VCSInfo.VCS == "git":
-		return core.Source{Kind: core.SourceGit, Value: direct.URL, Ref: direct.VCSInfo.CommitID}
-	case direct.DirInfo != nil:
-		if parsed, err := url.Parse(direct.URL); err == nil && parsed.Scheme == "file" {
-			return core.Source{Kind: core.SourcePath, Value: parsed.Path}
-		}
-		return core.Source{Kind: core.SourcePath, Value: direct.URL}
-	default:
-		return core.Source{Kind: core.SourceURL, Value: direct.URL}
 	}
+	if direct.VCSInfo != nil && direct.VCSInfo.VCS == "git" {
+		return core.Source{Kind: core.SourceGit, Value: direct.URL, Ref: direct.VCSInfo.CommitID}
+	}
+	// Any local file:// URL is a path, whether a directory or a built archive.
+	if parsed, err := url.Parse(direct.URL); err == nil && parsed.Scheme == "file" {
+		return core.Source{Kind: core.SourcePath, Value: parsed.Path}
+	}
+	if direct.DirInfo != nil {
+		return core.Source{Kind: core.SourcePath, Value: direct.URL}
+	}
+	return core.Source{Kind: core.SourceURL, Value: direct.URL}
 }
 
 // pipInspectIntegrity returns the archive sha256 in the sha256-<hex> form
