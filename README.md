@@ -46,6 +46,7 @@ func main() {
 | bazel | MODULE.bazel | |
 | bower | bower.json | |
 | brew | Brewfile | Brewfile.lock.json |
+| buf | buf.yaml | buf.lock |
 | cargo | Cargo.toml | Cargo.lock |
 | carthage | Cartfile, Cartfile.private | Cartfile.resolved |
 | chef | metadata.rb, metadata.json, Berksfile | |
@@ -87,6 +88,21 @@ func main() {
 | swift | Package.swift, Package@swift-*.swift | Package.resolved |
 | vagrant | Vagrantfile | |
 | vcpkg | vcpkg.json, ports/*/CONTROL | |
+
+### Buf output
+
+For [Buf module configuration](https://buf.build/docs/configuration/v2/buf-yaml/#deps),
+the parser reads only the external modules in `deps`. It does not report the
+workspace's own modules, local paths, plugins or policies. A manifest preserves
+a declared label or commit in `Version`; an unpinned dependency leaves it empty.
+The [lockfile](https://buf.build/docs/configuration/v2/buf-lock/) supplies the
+resolved commit and, when recorded, the opaque module digest in `Integrity`.
+The v1/v1beta1 lock layout records the registry, owner and repository
+separately; v2 records their combined module name.
+
+Modules have build scope. Manifest entries are direct; the lockfile does not
+distinguish direct and transitive dependencies. The registry-qualified module
+name is preserved in `Name` and `Source.Value`, without manufacturing a PURL.
 
 ### Swift output
 

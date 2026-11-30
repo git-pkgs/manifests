@@ -8,6 +8,7 @@ import (
 	_ "github.com/git-pkgs/manifests/internal/asdf"
 	_ "github.com/git-pkgs/manifests/internal/bazel"
 	_ "github.com/git-pkgs/manifests/internal/brew"
+	_ "github.com/git-pkgs/manifests/internal/buf"
 	_ "github.com/git-pkgs/manifests/internal/cargo"
 	_ "github.com/git-pkgs/manifests/internal/carthage"
 	_ "github.com/git-pkgs/manifests/internal/chef"
