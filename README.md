@@ -66,7 +66,7 @@ func main() {
 | github-actions | .github/workflows/*.yml, .github/workflows/*.yaml | .github/workflows/actions.lock |
 | golang | go.mod, Godeps, glide.yaml, Gopkg.toml | Godeps.json, glide.lock, Gopkg.lock, vendor.json, go-resolved-dependencies.json, vendor/manifest, go.graph, go.mod.graph, go.modgraph |
 | guix | manifest.scm, *-manifest.scm | |
-| hackage | *.cabal | stack.yaml.lock, cabal.config, cabal.project.freeze |
+| hackage | *.cabal, stack.yaml, cabal.project | stack.yaml.lock, cabal.config, cabal.project.freeze |
 | haxelib | haxelib.json | |
 | helm | Chart.yaml, requirements.yaml | Chart.lock, requirements.lock |
 | hex | mix.exs, gleam.toml | mix.lock, rebar.lock |
@@ -100,6 +100,27 @@ doesn't match a declared package or local target, every dependency keeps the
 
 `Package.resolved` pins are `Direct: false`, since the file doesn't record which
 pins are direct. A pin with no release version uses its revision as `Version`.
+
+### Haskell project output
+
+`stack.yaml` reports its `extra-deps` as direct runtime dependencies under an
+`extra-deps/<name>` location. A Hackage entry such as `text-2.0.2@sha256:...`
+gives the exact version, plus the sha256 as `Integrity` when present. Git,
+GitHub and archive entries plus local paths are source-only entries named by
+their location with `NoPURL` set. Git and GitHub sources keep `commit` in
+`Ref`, while each of several `subdirs` gives its own entry with the subdir in
+`Rel`. The resolver, the project's own `packages` and `flags` are not
+dependencies, so they are not reported.
+
+`cabal.project` reports `extra-packages` as direct dependencies and each
+`source-repository-package` stanza as a source-only entry, keeping `tag` in
+`Ref`, `branch` in `Branch` and each `subdir` in `Rel`. Package archives listed
+by URL under `packages` are source-only entries too. Versioned `constraints`
+are reported with `Direct` unset because they narrow the build plan rather
+than add packages. A `setup.` qualifier gives build scope. Flag, `installed`
+and `source` constraints carry no version and are skipped. Entries inside
+`if`, `elif` and `else` blocks keep the condition in `Marker`, for example
+`!(os(windows)) && impl(ghc >= 9.6)`, without evaluating it.
 
 ### vcpkg CONTROL output
 

@@ -1,0 +1,30 @@
+# Stack project file
+resolver: lts-21.25
+
+packages:
+- .
+- ./subproject
+
+extra-deps:
+- acme-missiles-0.3
+- text-2.0.2@sha256:6c9d72b70783a80e6d6e2b1def29defbd4f5c57e5c9a4c3a1d4b1234567890ef,6789
+- servant-0.20.1@rev:1
+- git: https://github.com/commercialhaskell/stack.git
+  commit: e7b331f14bcffb8367cd58fbfc8b40ec7642100a
+  subdirs:
+  - pantry
+  - hpack
+- github: snoyberg/http-client
+  commit: a5f4f30f01366738f913968163d856366d7e0342
+- archive: https://example.com/packages/vendored-1.2.3.tar.gz
+  sha256: 2d91e135bf72d31a410b17c16da610a82cb55f6b0477d1a902134b24a455b8b3
+  size: 4096
+- ./vendor/local-lib
+- location:
+    git: https://github.com/example/legacy.git
+    commit: 0123456789abcdef0123456789abcdef01234567
+  extra-dep: true
+
+flags:
+  acme-missiles:
+    fast: true
