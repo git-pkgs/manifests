@@ -105,9 +105,11 @@ pins are direct. A pin with no release version uses its revision as `Version`.
 
 `stack.yaml` reports its `extra-deps` as direct runtime dependencies under an
 `extra-deps/<name>` location. A Hackage entry such as `text-2.0.2@sha256:...`
-gives the exact version, plus the sha256 as `Integrity` when present. Git,
-GitHub and archive entries plus local paths are source-only entries named by
-their location with `NoPURL` set. Git and GitHub sources keep `commit` in
+gives the exact version, plus the sha256 as `Integrity` when present. A string
+without that package identifier form, such as `my-package` or
+`dir3/my-other-package`, is a local path as in Stack. Git, GitHub and archive
+entries plus local paths are source-only entries named by their location with
+`NoPURL` set. Git and GitHub sources keep `commit` in
 `Ref`, while each of several `subdirs` gives its own entry with the subdir in
 `Rel`. The resolver, the project's own `packages` and `flags` are not
 dependencies, so they are not reported.

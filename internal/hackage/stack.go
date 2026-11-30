@@ -54,18 +54,6 @@ func stackExtraDeps(entry any) []core.Dependency {
 			return []core.Dependency{dep}
 		}
 	case map[string]any:
-		// Stack before 1.6 nested the source under a location key.
-		if location, ok := value["location"]; ok {
-			if nested, ok := location.(map[string]any); ok {
-				for key, field := range value {
-					if key != "location" {
-						nested[key] = field
-					}
-				}
-				return stackExtraDeps(nested)
-			}
-			return stackExtraDeps(location)
-		}
 		return stackMapDeps(value)
 	}
 	return nil
@@ -80,8 +68,17 @@ func stackStringDep(value string) (core.Dependency, bool) {
 	case strings.Contains(value, "://"):
 		return stackSourceDep(value, core.Source{Kind: core.SourceURL, Value: value}), true
 	}
+	if dep, ok := stackHackageDep(value); ok {
+		return dep, true
+	}
+	// Stack reads any other string, such as my-package or dir/pkg, as a local path.
+	return stackSourceDep(value, core.Source{Kind: core.SourcePath, Value: value}), true
+}
+
+// stackHackageDep reads a package identifier such as text-2.0.2@sha256:...
+func stackHackageDep(value string) (core.Dependency, bool) {
 	name, version, integrity := parseHackageRef(value)
-	if name == "" {
+	if name == "" || version == "" || strings.ContainsAny(name, "/\\") {
 		return core.Dependency{}, false
 	}
 	return core.Dependency{
@@ -102,7 +99,7 @@ func stackMapDeps(value map[string]any) []core.Dependency {
 	}
 
 	if hackage := text("hackage"); hackage != "" {
-		if dep, ok := stackStringDep(hackage); ok {
+		if dep, ok := stackHackageDep(hackage); ok {
 			return []core.Dependency{dep}
 		}
 		return nil

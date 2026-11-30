@@ -14,7 +14,7 @@ func TestHackageStackYAMLParse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Ecosystem != "hackage" || got.Kind != Manifest || len(got.Dependencies) != 9 {
+	if got.Ecosystem != "hackage" || got.Kind != Manifest || len(got.Dependencies) != 10 {
 		t.Fatalf("got %s %s with %d dependencies", got.Ecosystem, got.Kind, len(got.Dependencies))
 	}
 	if dep := got.Dependencies[1]; dep.Name != "text" || dep.PURL != "pkg:hackage/text" || !dep.Direct {

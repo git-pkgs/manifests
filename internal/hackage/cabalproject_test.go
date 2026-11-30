@@ -64,7 +64,8 @@ func TestCabalProjectEdgeCases(t *testing.T) {
 		"constraints:\r\n" +
 		"  foo:setup.Cabal >=3,\r\n" +
 		"  bar -any,\r\n" +
-		"  baz source\r\n" +
+		"  baz source,\r\n" +
+		"  text (>=2.0 && <2.1) || ==2.2\r\n" +
 		"extra-packages: good, bad name-1.0\r\n" +
 		"source-repository-package\r\n" +
 		"  type: git\r\n" +
@@ -78,6 +79,7 @@ func TestCabalProjectEdgeCases(t *testing.T) {
 	}
 	want := []core.Dependency{
 		{Name: "Cabal", Version: ">=3", Scope: core.Build},
+		{Name: "text", Version: "(>=2.0 && <2.1) || ==2.2", Scope: core.Runtime},
 		{Name: "good", Scope: core.Runtime, Direct: true},
 		{Name: "posix-paths", Version: ">=0.3", Scope: core.Runtime, Marker: "flag(dev) && (os(linux) || os(osx))"},
 	}

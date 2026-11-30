@@ -46,8 +46,12 @@ func TestStackYAML(t *testing.T) {
 			Source: core.Source{Kind: core.SourcePath, Value: "./vendor/local-lib"},
 		},
 		{
-			Name: "https://github.com/example/legacy.git", Scope: core.Runtime, Direct: true, NoPURL: true,
-			Source: core.Source{Kind: core.SourceGit, Value: "https://github.com/example/legacy.git", Ref: "0123456789abcdef0123456789abcdef01234567"},
+			Name: "my-package", Scope: core.Runtime, Direct: true, NoPURL: true,
+			Source: core.Source{Kind: core.SourcePath, Value: "my-package"},
+		},
+		{
+			Name: "dir3/my-other-package", Scope: core.Runtime, Direct: true, NoPURL: true,
+			Source: core.Source{Kind: core.SourcePath, Value: "dir3/my-other-package"},
 		},
 	}
 	if !reflect.DeepEqual(res.Dependencies, want) {
@@ -69,6 +73,8 @@ func TestStackYAMLEdgeCases(t *testing.T) {
 	content := `extra-deps:
 - file:///opt/haskell/local-pkg
 - hackage: old-style-1.0@sha256:abc123,10
+- hackage: no-version
+- vendor/pkg-1.0
 - url: ../archives/pkg-1.0.tar.gz
   subdir: pkg
 - github: owner/repo
@@ -86,6 +92,10 @@ func TestStackYAMLEdgeCases(t *testing.T) {
 			Source: core.Source{Kind: core.SourcePath, Value: "/opt/haskell/local-pkg"},
 		},
 		{Name: "old-style", Version: "1.0", Scope: core.Runtime, Direct: true, Integrity: "sha256-abc123"},
+		{
+			Name: "vendor/pkg-1.0", Scope: core.Runtime, Direct: true, NoPURL: true,
+			Source: core.Source{Kind: core.SourcePath, Value: "vendor/pkg-1.0"},
+		},
 		{
 			Name: "../archives/pkg-1.0.tar.gz/pkg", Scope: core.Runtime, Direct: true, NoPURL: true,
 			Source: core.Source{Kind: core.SourcePath, Value: "../archives/pkg-1.0.tar.gz", Rel: "pkg"},

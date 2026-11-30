@@ -20,10 +20,8 @@ extra-deps:
   sha256: 2d91e135bf72d31a410b17c16da610a82cb55f6b0477d1a902134b24a455b8b3
   size: 4096
 - ./vendor/local-lib
-- location:
-    git: https://github.com/example/legacy.git
-    commit: 0123456789abcdef0123456789abcdef01234567
-  extra-dep: true
+- my-package
+- dir3/my-other-package
 
 flags:
   acme-missiles:

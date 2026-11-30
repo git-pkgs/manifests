@@ -235,7 +235,7 @@ func splitCabalList(value, separators string) []string {
 }
 
 func isCabalVersionRange(value string) bool {
-	for _, operator := range []string{"==", ">=", "<=", "^>=", ">", "<"} {
+	for _, operator := range []string{"==", ">=", "<=", "^>=", ">", "<", "("} {
 		if strings.HasPrefix(value, operator) {
 			return true
 		}
