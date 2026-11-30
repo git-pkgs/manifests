@@ -42,6 +42,8 @@ func TestParseAllEcosystems(t *testing.T) {
 		{"helm requirements.lock", "testdata/helm/legacy/requirements.lock", "helm", Lockfile},
 		{"nix flake.lock", "testdata/nix/flake.lock", "nix", Lockfile},
 		{"vagrant Vagrantfile", "testdata/vagrant/Vagrantfile", "vagrant", Manifest},
+		{"hackage stack.yaml", "testdata/hackage/stack.yaml", "hackage", Manifest},
+		{"hackage cabal.project", "testdata/hackage/cabal.project", "hackage", Manifest},
 	}
 
 	for _, tc := range testCases {
@@ -702,6 +704,14 @@ func TestIdentifyFiles(t *testing.T) {
 		{"Pipfile.lock", "pypi", Lockfile, true},
 		{"pyproject.toml", "pypi", Manifest, true},
 		{"poetry.lock", "pypi", Lockfile, true},
+
+		// hackage
+		{"example.cabal", "hackage", Manifest, true},
+		{"stack.yaml", "hackage", Manifest, true},
+		{"stack.yaml.lock", "hackage", Lockfile, true},
+		{"cabal.project", "hackage", Manifest, true},
+		{"cabal.project.freeze", "hackage", Lockfile, true},
+		{"cabal.project.local", "", "", false},
 
 		// vcpkg
 		{"vcpkg.json", "vcpkg", Manifest, true},
