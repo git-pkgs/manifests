@@ -43,6 +43,8 @@ func TestParseAllEcosystems(t *testing.T) {
 		{"nix flake.lock", "testdata/nix/flake.lock", "nix", Lockfile},
 		{"vagrant Vagrantfile", "testdata/vagrant/Vagrantfile", "vagrant", Manifest},
 		{"hackage stack.yaml", "testdata/hackage/stack.yaml", "hackage", Manifest},
+		{"hex rebar.config", "testdata/rebar/rebar.config", "hex", Manifest},
+		{"hex myapp.app.src", "testdata/rebar/myapp.app.src", "hex", Manifest},
 		{"hackage cabal.project", "testdata/hackage/cabal.project", "hackage", Manifest},
 	}
 
@@ -405,6 +407,12 @@ func TestParseDeclaredLicenses(t *testing.T) {
 			licenses: []string{"ISC", "MIT", "Apache-2.0"},
 		},
 		{
+			name:     "app.src",
+			filename: "example.app.src",
+			content:  `{application, example, [{vsn, "1.0.0"}, {licenses, ["Apache-2.0"]}]}.`,
+			licenses: []string{"Apache-2.0"},
+		},
+		{
 			name:        "cargo",
 			filename:    "Cargo.toml",
 			content:     "[package]\nname = \"example\"\nversion = \"1.0.0\"\nlicense = \"MIT OR Apache-2.0\"\nlicense-file = \"LICENSE.md\"\n",
@@ -593,6 +601,7 @@ func TestParseName(t *testing.T) {
 		{"testdata/dub/dub.json", "ddox", "-"},
 		{"testdata/haxelib/haxelib.json", "flixel", "-"},
 		{"testdata/vcpkg/vcpkg.json", "warzone2100", "-"},
+		{"testdata/rebar/myapp.app.src", "myapp", "0.3.1"},
 		{"testdata/cpan/META.json", "App-rainbarf", "-"},
 		{"testdata/cran/DESCRIPTION", "ggplot2", "-"},
 		{"testdata/hackage/example.cabal", "cabal-parser", "-"},
@@ -704,6 +713,16 @@ func TestIdentifyFiles(t *testing.T) {
 		{"Pipfile.lock", "pypi", Lockfile, true},
 		{"pyproject.toml", "pypi", Manifest, true},
 		{"poetry.lock", "pypi", Lockfile, true},
+
+		// hex
+		{"mix.exs", "hex", Manifest, true},
+		{"mix.lock", "hex", Lockfile, true},
+		{"rebar.lock", "hex", Lockfile, true},
+		{"rebar.config", "hex", Manifest, true},
+		{"myapp.app.src", "hex", Manifest, true},
+		{"src/myapp.app.src", "hex", Manifest, true},
+		{"rebar.config.script", "", "", false},
+		{"myapp.app", "", "", false},
 
 		// hackage
 		{"example.cabal", "hackage", Manifest, true},
