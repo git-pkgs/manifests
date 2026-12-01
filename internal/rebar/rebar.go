@@ -14,9 +14,9 @@ func init() {
 type rebarLockParser struct{}
 
 var (
-	// Match: {<<"pkg_name">>,{pkg,<<"pkg_name">>,<<"version">>},N}
-	rebarPkgRegex = regexp.MustCompile(`\{<<"([^"]+)">>,\{pkg,<<"[^"]+">>,<<"([^"]+)">>\},\d+\}`)
-	// Match: {<<"pkg_name">>, <<"sha256">>}
+	// Match: {<<"app_name">>,{pkg,<<"pkg_name">>,<<"version">>},N}
+	rebarPkgRegex = regexp.MustCompile(`\{<<"([^"]+)">>,\{pkg,<<"([^"]+)">>,<<"([^"]+)">>\},\d+\}`)
+	// Match: {<<"app_name">>, <<"sha256">>}
 	rebarHashRegex = regexp.MustCompile(`\{<<"([^"]+)">>,\s*<<"([^"]+)">>\}`)
 )
 
@@ -26,16 +26,17 @@ func (p *rebarLockParser) Parse(filename string, content []byte) (*core.Result, 
 	hashes := rebarPackageHashes(text)
 
 	for _, match := range rebarPkgRegex.FindAllStringSubmatch(text, -1) {
-		name := match[1]
-		version := match[2]
+		// A {pkg, Name} rename installs Hex package Name under the app name.
+		app, name, version := match[1], match[2], match[3]
 
 		// Skip if name looks like a hash
-		if strings.HasPrefix(name, "sha") || len(name) > 50 {
+		if strings.HasPrefix(app, "sha") || len(app) > 50 {
 			continue
 		}
 
+		// rebar3 keys pkg_hash and pkg_hash_ext by the app name.
 		integrity := ""
-		if hash := hashes[name]; hash != "" {
+		if hash := hashes[app]; hash != "" {
 			integrity = "sha256-" + hash
 		}
 
