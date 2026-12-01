@@ -2,6 +2,7 @@ package rebar
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -61,5 +62,24 @@ func TestProperty(t *testing.T) {
 	}
 	if _, ok := property(erlTerm{kind: termAtom}, "vsn"); ok {
 		t.Error("property of a non-list found")
+	}
+}
+
+func TestParseErlangTermsDepthLimit(t *testing.T) {
+	nested := func(depth int) string {
+		return strings.Repeat("[", depth) + strings.Repeat("]", depth) + "."
+	}
+	if _, err := parseErlangTerms(nested(maxTermDepth)); err != nil {
+		t.Errorf("depth %d: %v", maxTermDepth, err)
+	}
+	for _, src := range []string{
+		nested(maxTermDepth + 1),
+		strings.Repeat("{", 1_000_000),
+		"{deps, " + strings.Repeat("<<", 1_000) + ">>}.",
+		strings.Repeat("#{a => ", 1_000) + "b}.",
+	} {
+		if _, err := parseErlangTerms(src); err == nil || !strings.Contains(err.Error(), "nested deeper") {
+			t.Errorf("parseErlangTerms(%.20q...) error = %v", src, err)
+		}
 	}
 }

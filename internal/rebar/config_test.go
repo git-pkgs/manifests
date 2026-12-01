@@ -3,6 +3,7 @@ package rebar
 import (
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/git-pkgs/manifests/internal/core"
@@ -92,7 +93,9 @@ func TestRebarConfigSkipsMalformedEntries(t *testing.T) {
 }
 
 func TestRebarConfigInvalid(t *testing.T) {
-	if _, err := (&rebarConfigParser{}).Parse("rebar.config", []byte("{deps, [jsx]}")); err == nil {
-		t.Error("expected a parse error")
+	for _, content := range []string{"{deps, [jsx]}", strings.Repeat("[", 1_000_000)} {
+		if _, err := (&rebarConfigParser{}).Parse("rebar.config", []byte(content)); err == nil {
+			t.Errorf("expected a parse error for %.20q", content)
+		}
 	}
 }

@@ -129,7 +129,7 @@ and `source` constraints carry no version and are skipped. Entries inside
 `rebar.config` and `*.app.src` are read as Erlang terms, the way
 `file:consult/1` reads them, so comments, quoted atoms, binaries and maps are
 handled. A file that is not valid term syntax, such as one using macros, is a
-parse error.
+parse error, as is one with terms nested more than 100 levels deep.
 
 `rebar.config` reports top-level `deps` with runtime scope under a
 `deps/<app>` location. `deps` inside `profiles` use test scope for the `test`

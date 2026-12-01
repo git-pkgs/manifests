@@ -68,9 +68,13 @@ func parseErlangTerms(src string) ([]erlTerm, error) {
 	}
 }
 
+// maxTermDepth bounds term nesting so hostile input cannot exhaust the stack.
+const maxTermDepth = 100
+
 type termReader struct {
-	src string
-	pos int
+	src   string
+	pos   int
+	depth int
 }
 
 func (r *termReader) eof() bool { return r.pos >= len(r.src) }
@@ -105,6 +109,11 @@ func (r *termReader) consume(token string) bool {
 }
 
 func (r *termReader) term() (erlTerm, error) {
+	r.depth++
+	defer func() { r.depth-- }()
+	if r.depth > maxTermDepth {
+		return erlTerm{}, r.errorf("terms nested deeper than %d", maxTermDepth)
+	}
 	r.skipSpace()
 	if r.eof() {
 		return erlTerm{}, r.errorf("unexpected end of input")
