@@ -27,6 +27,10 @@ func (p parser) Parse(filename string, content []byte) (*core.Result, error) {
 	if err := yaml.Unmarshal(content, &doc); err != nil {
 		return nil, &core.ParseError{Filename: filename, Err: err}
 	}
+	// Buf treats versionless lockfiles as v1beta1; manifests require a version.
+	if p.kind == core.Lockfile && doc.Version == "" {
+		doc.Version = "v1beta1"
+	}
 	switch doc.Version {
 	case "v1beta1", "v1", "v2":
 	default:
@@ -50,8 +54,7 @@ func (p parser) Parse(filename string, content []byte) (*core.Result, error) {
 		}
 		result.Dependencies = append(result.Dependencies, core.Dependency{
 			Name: name, Version: ref, Integrity: digest, Scope: core.Build,
-			Direct: p.kind == core.Manifest, NoPURL: true,
-			Source: core.Source{Kind: core.SourceRegistry, Value: name, Ref: ref},
+			Direct: p.kind == core.Manifest,
 		})
 	}
 	return result, nil

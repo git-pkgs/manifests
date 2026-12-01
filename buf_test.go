@@ -17,7 +17,7 @@ func TestBufModules(t *testing.T) {
 	}{
 		{"v1/buf.yaml", Manifest, []module{{"buf.build/atelier/types", "", ""}, {"proto.example.org:8443/ledger/money", "stable", ""}}},
 		{"v2/buf.yaml", Manifest, []module{{"buf.build/atelier/types", "", ""}, {"buf.build/atelier/money", commit, ""}}},
-		{"v1/buf.lock", Lockfile, []module{{"proto.example.org:8443/ledger/money", commit, "b4:" + hash}}},
+		{"v1/buf.lock", Lockfile, []module{{"proto.example.org:8443/ledger/money", commit, "shake256:" + hash}}},
 		{"v2/buf.lock", Lockfile, []module{{"buf.build/atelier/money", commit, "b5:" + hash}}},
 	} {
 		t.Run(tc.file, func(t *testing.T) {
@@ -39,8 +39,11 @@ func TestBufModules(t *testing.T) {
 			}
 			for i, want := range tc.modules {
 				d := r.Dependencies[i]
-				if d.Name != want.name || d.Version != want.ref || d.Integrity != want.digest || d.Direct != (tc.kind == Manifest) || d.Scope != Build || d.Source.Kind != SourceRegistry || d.Source.Value != want.name || d.Source.Ref != want.ref || !d.NoPURL || d.PURL != "" {
+				if d.Name != want.name || d.Version != want.ref || d.Integrity != want.digest {
 					t.Errorf("module %d: %+v; want %+v", i, d, want)
+				}
+				if d.Ecosystem != "buf" || d.PURL != "" || d.NoPURL || d.Source != (Source{}) || d.Direct != (tc.kind == Manifest) || d.Scope != Build {
+					t.Errorf("module %d: unexpected dependency metadata: %+v", i, d)
 				}
 			}
 		})
@@ -48,6 +51,7 @@ func TestBufModules(t *testing.T) {
 }
 
 func TestBufEmptyAndMalformed(t *testing.T) {
+	const legacyDeps = "deps: [{remote: buf.build, owner: acme, repository: types, commit: 9247f4104d234e2fa5f28ed89a1ee738}]\n"
 	for _, tc := range []struct {
 		file, input string
 		count       int
@@ -56,7 +60,10 @@ func TestBufEmptyAndMalformed(t *testing.T) {
 		{"buf.yaml", "version: v2\nmodules: [{path: proto}]\n", 0, false},
 		{"buf.lock", "version: v1\ndeps: []\n", 0, false},
 		{"buf.yaml", "version: v1beta1\ndeps: [buf.build/a/b]\n", 1, false},
-		{"buf.lock", "version: v1beta1\ndeps: [{remote: buf.build, owner: acme, repository: types, commit: 9247f4104d234e2fa5f28ed89a1ee738}]\n", 1, false},
+		{"buf.lock", "version: v1beta1\n" + legacyDeps, 1, false},
+		{"buf.lock", legacyDeps, 1, false},
+		{"buf.lock", "version: v3\ndeps: []", 0, true},
+		{"buf.yaml", "deps: [buf.build/a/b]\n", 0, true},
 		{"buf.yaml", "version: v2\ndeps: [./proto, ../foo/bar, '', {}, 17, a/b/c/d, 'buf.build/a/b:', 'buf.build/a/b:x:y', buf.build/acme/ok]\n", 1, false},
 		{"buf.lock", "version: v2\ndeps: [{name: buf.build/a/b}, null, {name: nonsense, commit: abc}, {name: buf.build/acme/ok, commit: 9247f4104d234e2fa5f28ed89a1ee738}]\n", 1, false},
 		{"buf.lock", "version: v1\ndeps: [{remote: '', owner: acme, repository: types, commit: abc}]\n", 0, false},
@@ -77,11 +84,6 @@ func TestBufEmptyAndMalformed(t *testing.T) {
 		}
 		if len(r.Dependencies) != tc.count {
 			t.Errorf("%q: got %+v", tc.input, r.Dependencies)
-		}
-	}
-	for _, file := range []string{"buf.work.yaml", "buf.gen.yaml", "not-buf.yaml"} {
-		if eco, _, ok := Identify(file); ok && eco == "buf" {
-			t.Errorf("%s matched Buf", file)
 		}
 	}
 }

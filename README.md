@@ -98,11 +98,13 @@ a declared label or commit in `Version`; an unpinned dependency leaves it empty.
 The [lockfile](https://buf.build/docs/configuration/v2/buf-lock/) supplies the
 resolved commit and, when recorded, the opaque module digest in `Integrity`.
 The v1/v1beta1 lock layout records the registry, owner and repository
-separately; v2 records their combined module name.
+separately; v2 records their combined module name. A lockfile without a
+`version` uses the v1beta1 layout; a manifest requires a version.
 
 Modules have build scope. Manifest entries are direct; the lockfile does not
-distinguish direct and transitive dependencies. The registry-qualified module
-name is preserved in `Name` and `Source.Value`, without manufacturing a PURL.
+distinguish direct and transitive dependencies. Entries retain the
+registry-qualified module name in `Name` and `buf` in `Ecosystem`. Their PURL
+is empty because Buf has no registered PURL type.
 
 ### Swift output
 
