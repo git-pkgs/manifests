@@ -69,7 +69,7 @@ func main() {
 | hackage | *.cabal, stack.yaml, cabal.project | stack.yaml.lock, cabal.config, cabal.project.freeze |
 | haxelib | haxelib.json | |
 | helm | Chart.yaml, requirements.yaml | Chart.lock, requirements.lock |
-| hex | mix.exs, gleam.toml | mix.lock, rebar.lock |
+| hex | mix.exs, gleam.toml, rebar.config, *.app.src | mix.lock, rebar.lock |
 | ips | *.p5m | |
 | julia | Project.toml, REQUIRE | Manifest.toml |
 | lean | lakefile.toml, lakefile.lean | lake-manifest.json |
@@ -123,6 +123,31 @@ than add packages. A `setup.` qualifier gives build scope. Flag, `installed`
 and `source` constraints carry no version and are skipped. Entries inside
 `if`, `elif` and `else` blocks keep the condition in `Marker`, for example
 `!(os(windows)) && impl(ghc >= 9.6)`, without evaluating it.
+
+### Erlang output
+
+`rebar.config` and `*.app.src` are read as Erlang terms, the way
+`file:consult/1` reads them, so comments, quoted atoms, binaries and maps are
+handled. A file that is not valid term syntax, such as one using macros, is a
+parse error, as is one with terms nested more than 100 levels deep.
+
+`rebar.config` reports top-level `deps` with runtime scope under a
+`deps/<app>` location. `deps` inside `profiles` use test scope for the `test`
+profile, runtime scope for `prod` and development scope for any other profile.
+`plugins` and `project_plugins` use build scope wherever they appear. A version
+string is kept as written, such as `"~> 3.9"`. `{App, {pkg, Name}}` reports the
+Hex package `Name` while the location keeps `App`. Git sources keep a `branch`,
+`tag` or `ref` in `Branch`, `Tag` or `Ref`, while `git_subdir` keeps its
+directory in `Rel`. Other version control sources use the `url` kind. A rebar2
+version regex next to a source, such as `".*"`, is not a version and is dropped.
+
+`*.app.src` sets `Name` and `Version` from the application name and `vsn`, as
+well as `Licenses` from `licenses`. A `vsn` of `git` or a command tuple is not
+a version, so it is left empty. Entries in `applications` and
+`included_applications` are runtime dependencies without versions, while those
+in `optional_applications` have optional scope. Applications that ship with
+Erlang/OTP or Elixir, such as `kernel`, `stdlib` and `logger`, are not packages,
+so they are skipped.
 
 ### vcpkg CONTROL output
 
@@ -601,6 +626,8 @@ unexpected type is treated as absent rather than failing the parse. `.nuspec`
 fills `Summary` and `Description` verbatim, `Keywords` from `tags` split on
 white space, `Homepage` from `projectUrl` plus `Readme` from `readme`, with the
 `repository` URL, `licenseUrl` and `iconUrl` as `Links`.
+`*.app.src` fills `Description` from `description`, with each `links` entry as
+a `Links` item under its own label.
 
 ### Registry
 

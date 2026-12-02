@@ -1,0 +1,22 @@
+%% Application resource file
+{application, myapp,
+ [{description, "An example OTP application"},
+  {vsn, "0.3.1"},
+  {registered, [myapp_sup]},
+  {mod, {myapp_app, []}},
+  {applications,
+   [kernel,
+    stdlib,
+    crypto,
+    cowboy,
+    jsx,
+    telemetry
+   ]},
+  {included_applications, [worker_pool]},
+  {optional_applications, [telemetry]},
+  {env, [{port, 8080}, {name, <<"myapp">>}]},
+  {modules, []},
+  {licenses, ["Apache-2.0", "MIT"]},
+  {links, [{"GitHub", "https://github.com/example/myapp"},
+           {"Changelog", "https://github.com/example/myapp/blob/main/CHANGELOG.md"}]}
+ ]}.
