@@ -671,6 +671,12 @@ func TestIdentifyFiles(t *testing.T) {
 		{"apm.lock.yaml", "apm", Lockfile, true},
 		{"apm.lock", "apm", Lockfile, true},
 
+		// buf
+		{"buf.yaml", "buf", Manifest, true},
+		{"buf.lock", "buf", Lockfile, true},
+		{"buf.work.yaml", "", "", false},
+		{"buf.gen.yaml", "", "", false},
+
 		// npm
 		{"package.json", "npm", Manifest, true},
 		{"package-lock.json", "npm", Lockfile, true},
