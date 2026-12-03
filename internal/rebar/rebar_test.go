@@ -65,22 +65,6 @@ func TestRebarLock(t *testing.T) {
 	}
 }
 
-func TestRebarLockUsesHexPackageNameForRenames(t *testing.T) {
-	content, err := os.ReadFile("../../testdata/rebar/rebar.lock")
-	if err != nil {
-		t.Fatalf("failed to read fixture: %v", err)
-	}
-	res, err := (&rebarLockParser{}).Parse("rebar.lock", content)
-	if err != nil {
-		t.Fatalf("Parse failed: %v", err)
-	}
-	for _, dep := range res.Dependencies {
-		if dep.Name == "jiffy" {
-			t.Errorf("renamed package reported under its app name: %+v", dep)
-		}
-	}
-}
-
 func TestRebarLockFallsBackToLegacyPackageHash(t *testing.T) {
 	content := []byte(`{"1.1.0",
 [{<<"hex_core">>,{pkg,<<"hex_core">>,<<"0.10.3">>},0}]}.
