@@ -19,8 +19,8 @@ func TestRebarLock(t *testing.T) {
 		t.Fatalf("Parse failed: %v", err)
 	}
 
-	if len(res.Dependencies) != 3 {
-		t.Fatalf("expected 3 dependencies, got %d", len(res.Dependencies))
+	if len(res.Dependencies) != 4 {
+		t.Fatalf("expected 4 dependencies, got %d", len(res.Dependencies))
 	}
 
 	depMap := make(map[string]core.Dependency)
@@ -39,6 +39,10 @@ func TestRebarLock(t *testing.T) {
 		"verl": {
 			"1.1.1",
 			"sha256-36B66CC8E9B6C30BCAEB35A4674ABAF9A4C4E5E30C8E7A0E4FC3E4F4F4E4E4F4",
+		},
+		"jiffy_fork": {
+			"1.1.1",
+			"sha256-E2B1A7C9D0F3E4A5B6C7D8E9F0A1B2C3D4E5F6A7B8C9D0E1F2A3B4C5D6E7F8A9",
 		},
 		"ssl_verify_fun": {
 			"1.1.7",
