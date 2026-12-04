@@ -351,7 +351,9 @@ func countPackageLockV1(deps map[string]packageLockDep) int {
 }
 
 func appendPackageLockV1(result []core.Dependency, deps map[string]packageLockDep) []core.Dependency {
-	for name, dep := range deps {
+	for installName, dep := range deps {
+		// A v1 alias keeps the real package in its version: "npm:lodash@4.17.21".
+		name, version := parseNpmAlias(installName, dep.Version)
 		scope := core.Runtime
 		if dep.Dev {
 			scope = core.Development
@@ -361,7 +363,7 @@ func appendPackageLockV1(result []core.Dependency, deps map[string]packageLockDe
 
 		result = append(result, core.Dependency{
 			Name:        name,
-			Version:     dep.Version,
+			Version:     version,
 			Scope:       scope,
 			Integrity:   dep.Integrity,
 			Direct:      false,
@@ -379,7 +381,9 @@ func appendPackageLockV1(result []core.Dependency, deps map[string]packageLockDe
 // by the line scanner or by the JSON decoder. Path holds the install path the
 // entry is keyed by.
 type packageLockEntry struct {
-	Path        string `json:"-"`
+	Path string `json:"-"`
+	// Name is the real package name, recorded when it differs from the path.
+	Name        string `json:"name"`
 	Version     string `json:"version"`
 	Integrity   string `json:"integrity"`
 	Resolved    string `json:"resolved"`
@@ -398,9 +402,13 @@ func (e *packageLockEntry) hasContent() bool {
 }
 
 func (e *packageLockEntry) toDependency(directDependencies map[string]bool) (core.Dependency, bool) {
-	name := extractPackageName(e.Path)
-	if name == "" || (e.Version == "" && !e.Link) {
+	installName := extractPackageName(e.Path)
+	if installName == "" || (e.Version == "" && !e.Link) {
 		return core.Dependency{}, false
+	}
+	name := installName
+	if e.Name != "" {
+		name = e.Name
 	}
 	scope := core.Runtime
 	if e.Dev || e.DevOptional {
@@ -409,7 +417,8 @@ func (e *packageLockEntry) toDependency(directDependencies map[string]bool) (cor
 		scope = core.Optional
 	}
 	topLevel := !strings.Contains(strings.TrimPrefix(e.Path, "node_modules/"), "node_modules/")
-	direct := topLevel && directDependencies[name]
+	// Root dependencies are keyed by install name, so an alias is matched by it.
+	direct := topLevel && directDependencies[installName]
 	return core.Dependency{
 		Name:        name,
 		Version:     e.Version,
@@ -508,6 +517,10 @@ func collectPackageLockDependencyNames(directDependencies map[string]bool, depen
 // Returns true if the line was consumed.
 func (e *packageLockEntry) updateFromLine(trimmed string) bool {
 	switch {
+	case strings.HasPrefix(trimmed, `"name"`):
+		if v := extractJSONStringValue(trimmed); v != "" {
+			e.Name = v
+		}
 	case strings.HasPrefix(trimmed, `"version"`):
 		if v := extractJSONStringValue(trimmed); v != "" {
 			e.Version = v

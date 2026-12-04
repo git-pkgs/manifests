@@ -318,12 +318,15 @@ func TestNpmPackageLockV3(t *testing.T) {
 		depMap[d.Name] = d
 	}
 
-	// All 4 packages (alias-package-name, find-versions, semver-regex x2)
-	expected := []string{"alias-package-name", "find-versions", "semver-regex"}
+	// All 4 packages (the aliased @some-scope/actual-package, find-versions, semver-regex x2)
+	expected := []string{"@some-scope/actual-package", "find-versions", "semver-regex"}
 	for _, name := range expected {
 		if _, ok := depMap[name]; !ok {
 			t.Errorf("expected %s dependency", name)
 		}
+	}
+	if _, ok := depMap["alias-package-name"]; ok {
+		t.Error("aliased package reported under its install name")
 	}
 }
 
@@ -1307,6 +1310,7 @@ func TestPackageLockPathsAgree(t *testing.T) {
 		"../../testdata/npm/npm-lockfile-version-1/package-lock.json",
 		"../../testdata/npm/npm-lockfile-version-2/package-lock.json",
 		"../../testdata/npm/npm-lockfile-version-3/package-lock.json",
+		"../../testdata/npm/npm-lockfile-alias/package-lock.json",
 		"../../testdata/npm/npm-local-file/package-lock.json",
 		"../../testdata/misc/multiple_versions/package-lock.json",
 	}
@@ -1328,5 +1332,80 @@ func TestPackageLockPathsAgree(t *testing.T) {
 				t.Fatalf("line scanner gave %+v, decoder gave %+v", scanned, decoded)
 			}
 		})
+	}
+}
+
+func TestPackageLockAliasesUseRealPackageName(t *testing.T) {
+	content, err := os.ReadFile("../../testdata/npm/npm-lockfile-alias/package-lock.json")
+	if err != nil {
+		t.Fatalf("failed to read fixture: %v", err)
+	}
+	res, err := (&npmPackageLockParser{}).Parse("package-lock.json", content)
+	if err != nil {
+		t.Fatalf("Parse failed: %v", err)
+	}
+
+	type want struct {
+		version string
+		scope   core.Scope
+		direct  bool
+	}
+	expected := map[string]want{
+		"lodash":      {"4.17.21", core.Runtime, true},
+		"plain":       {"1.2.0", core.Runtime, true},
+		"left-pad":    {"1.3.0", core.Runtime, false},
+		"name":        {"1.0.1", core.Runtime, false},
+		"@types/node": {"20.11.5", core.Development, true},
+	}
+	if len(res.Dependencies) != len(expected) {
+		t.Fatalf("dependencies = %+v", res.Dependencies)
+	}
+	for _, dep := range res.Dependencies {
+		w, ok := expected[dep.Name]
+		if !ok {
+			t.Errorf("unexpected dependency %+v", dep)
+			continue
+		}
+		if dep.Version != w.version || dep.Scope != w.scope || dep.Direct != w.direct {
+			t.Errorf("%s = %+v, want %+v", dep.Name, dep, w)
+		}
+	}
+}
+
+func TestPackageLockAliasCompactJSON(t *testing.T) {
+	content := []byte(`{"name":"app","lockfileVersion":3,"packages":{"":{"name":"app","dependencies":{"my-lodash":"npm:lodash@^4.17.21"}},"node_modules/my-lodash":{"name":"lodash","version":"4.17.21","resolved":"https://registry.npmjs.org/lodash/-/lodash-4.17.21.tgz"}}}`)
+	res, err := (&npmPackageLockParser{}).Parse("package-lock.json", content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []core.Dependency{{
+		Name: "lodash", Version: "4.17.21", Scope: core.Runtime, Direct: true,
+		RegistryURL: "https://registry.npmjs.org/lodash/-/lodash-4.17.21.tgz",
+	}}
+	if !reflect.DeepEqual(res.Dependencies, want) {
+		t.Errorf("dependencies = %+v", res.Dependencies)
+	}
+}
+
+func TestPackageLockV1Alias(t *testing.T) {
+	content := []byte(`{"name":"app","lockfileVersion":1,"dependencies":{
+  "my-lodash":{"version":"npm:lodash@4.17.21","resolved":"https://registry.npmjs.org/lodash/-/lodash-4.17.21.tgz"},
+  "scoped-alias":{"version":"npm:@types/node@20.11.5","dev":true}}}`)
+	res, err := (&npmPackageLockParser{}).Parse("package-lock.json", content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make(map[string]core.Dependency)
+	for _, dep := range res.Dependencies {
+		got[dep.Name] = dep
+	}
+	if dep := got["lodash"]; dep.Version != "4.17.21" {
+		t.Errorf("lodash = %+v", dep)
+	}
+	if dep := got["@types/node"]; dep.Version != "20.11.5" || dep.Scope != core.Development {
+		t.Errorf("@types/node = %+v", dep)
+	}
+	if len(got) != 2 {
+		t.Errorf("dependencies = %+v", res.Dependencies)
 	}
 }
