@@ -38,3 +38,27 @@ func TestPackageLockAliasPURL(t *testing.T) {
 		})
 	}
 }
+
+func TestPackageLockWorkspaceFolderPURL(t *testing.T) {
+	content := []byte(`{
+  "name": "root",
+  "lockfileVersion": 3,
+  "packages": {
+    "": { "name": "root", "workspaces": ["packages/*"] },
+    "node_modules/foo": { "resolved": "packages/foo", "link": true },
+    "packages/foo": { "name": "foo", "version": "1.0.0" }
+  }
+}`)
+	got, err := Parse("package-lock.json", content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dep := range got.Dependencies {
+		if dep.PURL == "pkg:npm/foo@1.0.0" || dep.Name == "packages" {
+			t.Errorf("workspace folder reported as a registry package: %+v", dep)
+		}
+	}
+	if len(got.Dependencies) != 1 || got.Dependencies[0].Name != "foo" {
+		t.Errorf("dependencies = %+v", got.Dependencies)
+	}
+}

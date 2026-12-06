@@ -402,6 +402,10 @@ func (e *packageLockEntry) hasContent() bool {
 }
 
 func (e *packageLockEntry) toDependency(directDependencies map[string]bool) (core.Dependency, bool) {
+	// Workspace folders such as packages/foo are covered by their node_modules link.
+	if !strings.HasPrefix(e.Path, "node_modules/") && !strings.Contains(e.Path, "/node_modules/") {
+		return core.Dependency{}, false
+	}
 	installName := extractPackageName(e.Path)
 	if installName == "" || (e.Version == "" && !e.Link) {
 		return core.Dependency{}, false

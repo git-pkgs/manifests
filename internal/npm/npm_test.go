@@ -624,8 +624,8 @@ func TestNpmLocalFilePackageLock(t *testing.T) {
 		t.Fatalf("Parse failed: %v", err)
 	}
 
-	if len(res.Dependencies) != 7 {
-		t.Fatalf("expected 7 dependencies, got %d", len(res.Dependencies))
+	if len(res.Dependencies) != 6 {
+		t.Fatalf("expected 6 dependencies, got %d", len(res.Dependencies))
 	}
 
 	depMap := make(map[string]core.Dependency)
@@ -633,10 +633,13 @@ func TestNpmLocalFilePackageLock(t *testing.T) {
 		depMap[d.Name] = d
 	}
 
-	// All 7 packages
+	// The src/other-package folder is covered by its node_modules link.
+	if dep, ok := depMap["src"]; ok {
+		t.Errorf("local folder reported as a package: %+v", dep)
+	}
+
 	expected := map[string]string{
 		"react":        "18.3.1",
-		"src":          "1.0.0",
 		"js-tokens":    "4.0.0",
 		"left-pad":     "1.3.0",
 		"lodash":       "4.17.21",
@@ -1345,30 +1348,27 @@ func TestPackageLockAliasesUseRealPackageName(t *testing.T) {
 		t.Fatalf("Parse failed: %v", err)
 	}
 
-	type want struct {
-		version string
-		scope   core.Scope
-		direct  bool
+	type got struct {
+		name, version string
+		scope         core.Scope
+		direct        bool
 	}
-	expected := map[string]want{
-		"lodash":      {"4.17.21", core.Runtime, true},
-		"plain":       {"1.2.0", core.Runtime, true},
-		"left-pad":    {"1.3.0", core.Runtime, false},
-		"name":        {"1.0.1", core.Runtime, false},
-		"@types/node": {"20.11.5", core.Development, true},
+	// The workspace folder packages/foo is reported only through its node_modules link.
+	want := []got{
+		{"foo", "", core.Runtime, false},
+		{"lodash", "4.17.21", core.Runtime, true},
+		{"plain", "1.2.0", core.Runtime, true},
+		{"left-pad", "1.3.0", core.Runtime, false},
+		{"name", "1.0.1", core.Runtime, false},
+		{"@types/node", "20.11.5", core.Development, true},
+		{"plain", "2.0.0", core.Runtime, false},
 	}
-	if len(res.Dependencies) != len(expected) {
-		t.Fatalf("dependencies = %+v", res.Dependencies)
-	}
+	var deps []got
 	for _, dep := range res.Dependencies {
-		w, ok := expected[dep.Name]
-		if !ok {
-			t.Errorf("unexpected dependency %+v", dep)
-			continue
-		}
-		if dep.Version != w.version || dep.Scope != w.scope || dep.Direct != w.direct {
-			t.Errorf("%s = %+v, want %+v", dep.Name, dep, w)
-		}
+		deps = append(deps, got{dep.Name, dep.Version, dep.Scope, dep.Direct})
+	}
+	if !reflect.DeepEqual(deps, want) {
+		t.Errorf("dependencies = %+v, want %+v", deps, want)
 	}
 }
 
