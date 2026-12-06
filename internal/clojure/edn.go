@@ -129,9 +129,16 @@ func (r *ednReader) value() (ednValue, error) {
 		r.pos += 2
 		return r.collection(ednSet, '}')
 	case c == '#':
-		// A tagged literal such as #inst "..." reads as the value it tags.
 		r.pos++
-		r.token()
+		tag := r.token()
+		if strings.HasPrefix(tag, "#") {
+			// Symbolic values such as ##Inf stand alone.
+			return ednValue{kind: ednScalar, text: "#" + tag}, nil
+		}
+		if ns, ok := strings.CutPrefix(tag, ":"); ok {
+			return r.namespacedMap(ns)
+		}
+		// A tagged literal such as #inst "..." reads as the value it tags.
 		return r.value()
 	case c == '^':
 		// Metadata attaches to the next value and is dropped.
@@ -191,6 +198,32 @@ func (r *ednReader) collection(kind ednKind, closing byte) (ednValue, error) {
 		}
 		collection.items = append(collection.items, item)
 	}
+}
+
+// namespacedMap reads the map of #:ns{...}, qualifying its bare keys with ns.
+func (r *ednReader) namespacedMap(ns string) (ednValue, error) {
+	if ns == "" || ns == ":" {
+		return ednValue{}, r.errorf("unsupported namespaced map prefix %q", "#:"+ns)
+	}
+	value, err := r.value()
+	if err != nil {
+		return ednValue{}, err
+	}
+	if value.kind != ednMap {
+		return ednValue{}, r.errorf("namespaced map prefix %q is not followed by a map", "#:"+ns)
+	}
+	for index := 0; index < len(value.items); index += 2 {
+		key := &value.items[index]
+		if key.kind != ednKeyword && key.kind != ednSymbol {
+			continue
+		}
+		if plain, ok := strings.CutPrefix(key.text, "_/"); ok {
+			key.text = plain
+		} else if !strings.Contains(key.text, "/") {
+			key.text = ns + "/" + key.text
+		}
+	}
+	return value, nil
 }
 
 func (r *ednReader) stringValue() (ednValue, error) {

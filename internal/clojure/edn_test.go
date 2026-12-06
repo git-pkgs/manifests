@@ -52,6 +52,9 @@ func TestParseEDNErrors(t *testing.T) {
 		"{} {}",
 		"#_",
 		")",
+		"#:mvn[1]",
+		"#:{:a 1}",
+		"#:mvn",
 	} {
 		if _, err := parseEDN(src); err == nil {
 			t.Errorf("parseEDN(%q) succeeded", src)
@@ -76,5 +79,36 @@ func TestParseEDNDepthLimit(t *testing.T) {
 		if _, err := parseEDN(src); err == nil || !strings.Contains(err.Error(), "nested deeper") {
 			t.Errorf("parseEDN(%.20q...) error = %v", src, err)
 		}
+	}
+}
+
+func TestParseEDNNamespacedMap(t *testing.T) {
+	value, err := parseEDN(`#:mvn{:version "1.11.1" :_/plain 1 :other/kept 2 sym 3 "str" 4}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := ednValue{kind: ednMap, items: []ednValue{
+		{kind: ednKeyword, text: "mvn/version"}, {kind: ednString, text: "1.11.1"},
+		{kind: ednKeyword, text: "plain"}, {kind: ednScalar, text: "1"},
+		{kind: ednKeyword, text: "other/kept"}, {kind: ednScalar, text: "2"},
+		{kind: ednSymbol, text: "mvn/sym"}, {kind: ednScalar, text: "3"},
+		{kind: ednString, text: "str"}, {kind: ednScalar, text: "4"},
+	}}
+	if !reflect.DeepEqual(value, want) {
+		t.Errorf("value = %+v", value)
+	}
+}
+
+func TestParseEDNSymbolicValues(t *testing.T) {
+	value, err := parseEDN(`[##Inf ##-Inf ##NaN :next]`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := ednValue{kind: ednVector, items: []ednValue{
+		{kind: ednScalar, text: "##Inf"}, {kind: ednScalar, text: "##-Inf"}, {kind: ednScalar, text: "##NaN"},
+		{kind: ednKeyword, text: "next"},
+	}}
+	if !reflect.DeepEqual(value, want) {
+		t.Errorf("value = %+v", value)
 	}
 }

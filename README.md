@@ -158,8 +158,10 @@ A `:mvn/version` coordinate keeps its version. A `$classifier` suffix on the
 lib is dropped from `Name`, while the location keeps it. Git coordinates use
 the `git` source kind with `:git/sha` (or the older `:sha`) in `Ref`,
 `:git/tag` in `Tag` and `:deps/root` in `Rel`. When `:git/url` is absent, the
-URL is inferred from an `io.github`, `io.gitlab` or `io.bitbucket` lib (and
-their `com.` and `org.` forms) as tools.deps does. `:local/root` uses the
+URL is inferred from an `io.github`, `io.gitlab`, `io.bitbucket` or `ht.sr`
+lib (and their `com.` and `org.` forms) as tools.deps does. Namespaced maps
+such as `#:mvn{:version "1.11.1"}` are read with their keys qualified, so they
+behave like the long form. `:local/root` uses the
 `path` source kind. A coordinate with none of these keys is skipped. In
 `bb.edn`, `:pods` are babashka pods rather than libraries, so they are not
 reported.

@@ -102,6 +102,25 @@ func TestDepsEDNEdgeCases(t *testing.T) {
 	}
 }
 
+func TestDepsEDNNamespacedMaps(t *testing.T) {
+	content := `{:deps {org.clojure/clojure #:mvn{:version "1.11.1"}
+        foo/bar #:git{:url "https://x/y.git" :sha "abc" :tag "v1"}
+        io.github.a/b #:git {:sha "def"}}
+ :x ##Inf :y ##NaN}`
+	res, err := (&depsEDNParser{}).Parse("deps.edn", []byte(content))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []core.Dependency{
+		{Name: "org.clojure/clojure", Version: "1.11.1", Scope: core.Runtime, Direct: true},
+		{Name: "foo/bar", Scope: core.Runtime, Direct: true, Source: core.Source{Kind: core.SourceGit, Value: "https://x/y.git", Tag: "v1", Ref: "abc"}},
+		{Name: "io.github.a/b", Scope: core.Runtime, Direct: true, Source: core.Source{Kind: core.SourceGit, Value: "https://github.com/a/b.git", Ref: "def"}},
+	}
+	if !reflect.DeepEqual(res.Dependencies, want) {
+		t.Errorf("dependencies = %+v", res.Dependencies)
+	}
+}
+
 func TestDepsEDNInvalid(t *testing.T) {
 	for _, content := range []string{"[:not :a :map]", "{:deps {a/b", ""} {
 		if _, err := (&depsEDNParser{}).Parse("deps.edn", []byte(content)); err == nil {
@@ -132,6 +151,7 @@ func TestInferGitURL(t *testing.T) {
 		"com.github.user/repo":  "https://github.com/user/repo.git",
 		"io.gitlab.group/proj":  "https://gitlab.com/group/proj.git",
 		"org.bitbucket.team/x":  "https://bitbucket.org/team/x.git",
+		"ht.sr.~user/repo":      "https://git.sr.ht/~user/repo",
 		"io.github/repo":        "",
 		"unqualified":           "",
 		"org.example.user/repo": "",

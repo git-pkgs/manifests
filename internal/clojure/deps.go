@@ -18,13 +18,14 @@ type depsEDNParser struct{}
 var aliasDepKeys = []string{"extra-deps", "replace-deps", "deps"}
 
 // gitHosts infers a repository URL from a lib such as io.github.user/repo.
-var gitHosts = map[string]string{
-	"io.github":     "https://github.com/",
-	"com.github":    "https://github.com/",
-	"io.gitlab":     "https://gitlab.com/",
-	"com.gitlab":    "https://gitlab.com/",
-	"io.bitbucket":  "https://bitbucket.org/",
-	"org.bitbucket": "https://bitbucket.org/",
+var gitHosts = map[string]struct{ base, suffix string }{
+	"io.github":     {"https://github.com/", ".git"},
+	"com.github":    {"https://github.com/", ".git"},
+	"io.gitlab":     {"https://gitlab.com/", ".git"},
+	"com.gitlab":    {"https://gitlab.com/", ".git"},
+	"io.bitbucket":  {"https://bitbucket.org/", ".git"},
+	"org.bitbucket": {"https://bitbucket.org/", ".git"},
+	"ht.sr":         {"https://git.sr.ht/", ""},
 }
 
 type depsWalker struct {
@@ -139,7 +140,7 @@ func inferGitURL(lib string) string {
 	}
 	for prefix, host := range gitHosts {
 		if user, ok := strings.CutPrefix(group, prefix+"."); ok && user != "" {
-			return host + user + "/" + repo + ".git"
+			return host.base + user + "/" + repo + host.suffix
 		}
 	}
 	return ""
