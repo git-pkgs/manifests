@@ -25,7 +25,9 @@ var gitHosts = map[string]struct{ base, suffix string }{
 	"com.gitlab":    {"https://gitlab.com/", ".git"},
 	"io.bitbucket":  {"https://bitbucket.org/", ".git"},
 	"org.bitbucket": {"https://bitbucket.org/", ".git"},
-	"ht.sr":         {"https://git.sr.ht/", ""},
+	"org.codeberg":  {"https://codeberg.org/", ".git"},
+	"page.codeberg": {"https://codeberg.org/", ".git"},
+	"ht.sr":         {"https://git.sr.ht/~", ""},
 }
 
 type depsWalker struct {
