@@ -1,0 +1,8 @@
+{:min-bb-version "1.3.0"
+ :paths ["bb"]
+ :deps {medley/medley {:mvn/version "1.4.0"}
+        io.github.babashka/fs {:git/sha "a8d22b3"}}
+ :pods {org.babashka/go-sqlite3 {:version "0.1.0"}}
+ :tasks {:requires ([babashka.fs :as fs])
+         test {:doc "Run tests"
+               :task (shell "clojure -M:test")}}}

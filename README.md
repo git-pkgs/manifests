@@ -50,7 +50,7 @@ func main() {
 | cargo | Cargo.toml | Cargo.lock |
 | carthage | Cartfile, Cartfile.private | Cartfile.resolved |
 | chef | metadata.rb, metadata.json, Berksfile | |
-| clojars | project.clj | |
+| clojars | project.clj, deps.edn, bb.edn | |
 | cocoapods | Podfile, *.podspec | Podfile.lock |
 | composer | composer.json | composer.lock |
 | conan | conanfile.txt, conanfile.py | conan.lock |
@@ -141,6 +141,31 @@ than add packages. A `setup.` qualifier gives build scope. Flag, `installed`
 and `source` constraints carry no version and are skipped. Entries inside
 `if`, `elif` and `else` blocks keep the condition in `Marker`, for example
 `!(os(windows)) && impl(ghc >= 9.6)`, without evaluating it.
+
+### Clojure deps.edn output
+
+`deps.edn` and babashka's `bb.edn` are read as EDN, so comments, commas,
+`#_` discards, tagged literals and metadata are handled. Values nested more
+than 100 levels deep are a parse error. Top-level `:deps` are runtime
+dependencies under a `deps/<lib>` location. In `:aliases`, the `:extra-deps`,
+`:replace-deps` and `:deps` of each alias are reported under
+`aliases/<alias>/<key>/<lib>`. An alias whose name contains `test` gives test
+scope, `build` gives build scope and any other alias gives development scope.
+`:override-deps` and `:default-deps` only adjust versions, so they are not
+reported.
+
+A `:mvn/version` coordinate keeps its version. A `$classifier` suffix on the
+lib is dropped from `Name`, while the location keeps it. Git coordinates use
+the `git` source kind with `:git/sha` (or the older `:sha`) in `Ref`,
+`:git/tag` in `Tag` and `:deps/root` in `Rel`. When `:git/url` is absent, the
+URL is inferred from an `io.github`, `io.gitlab`, `io.bitbucket`,
+`org.codeberg` or `ht.sr` lib (and their `com.`, `org.` and `page.` forms) as
+tools.deps does. Namespaced maps
+such as `#:mvn{:version "1.11.1"}` are read with their keys qualified, so they
+behave like the long form. `:local/root` uses the
+`path` source kind. A coordinate with none of these keys is skipped. In
+`bb.edn`, `:pods` are babashka pods rather than libraries, so they are not
+reported.
 
 ### Erlang output
 

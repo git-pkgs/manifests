@@ -44,6 +44,8 @@ func TestParseAllEcosystems(t *testing.T) {
 		{"vagrant Vagrantfile", "testdata/vagrant/Vagrantfile", "vagrant", Manifest},
 		{"hackage stack.yaml", "testdata/hackage/stack.yaml", "hackage", Manifest},
 		{"hex rebar.config", "testdata/rebar/rebar.config", "hex", Manifest},
+		{"clojars deps.edn", "testdata/clojure/deps.edn", "clojars", Manifest},
+		{"clojars bb.edn", "testdata/clojure/bb.edn", "clojars", Manifest},
 		{"hex myapp.app.src", "testdata/rebar/myapp.app.src", "hex", Manifest},
 		{"hackage cabal.project", "testdata/hackage/cabal.project", "hackage", Manifest},
 	}
@@ -719,6 +721,13 @@ func TestIdentifyFiles(t *testing.T) {
 		{"Pipfile.lock", "pypi", Lockfile, true},
 		{"pyproject.toml", "pypi", Manifest, true},
 		{"poetry.lock", "pypi", Lockfile, true},
+
+		// clojars
+		{"project.clj", "clojars", Manifest, true},
+		{"deps.edn", "clojars", Manifest, true},
+		{"bb.edn", "clojars", Manifest, true},
+		{"nested/deps.edn", "clojars", Manifest, true},
+		{"config.edn", "", "", false},
 
 		// hex
 		{"mix.exs", "hex", Manifest, true},
