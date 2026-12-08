@@ -1,31 +1,46 @@
 package gem
 
 import (
-	"github.com/git-pkgs/manifests/internal/core"
 	"regexp"
 	"strings"
+
+	"github.com/git-pkgs/manifests/internal/core"
+	"github.com/git-pkgs/purl"
 )
 
+// gemDepKey identifies one locked gem file; platform is empty for the pure-Ruby gem.
 type gemDepKey struct {
-	name    string
-	version string
+	name     string
+	version  string
+	platform string
 }
 
-// stripPlatformSuffix removes Ruby platform suffixes from version strings.
-// e.g., "2.4.0-x86_64-linux" -> "2.4.0"
+// splitPlatformSuffix splits a Ruby platform suffix from a version string.
+// e.g., "2.4.0-x86_64-linux" -> "2.4.0", "x86_64-linux"
 // Based on Gem::Platform from RubyGems source.
-func stripPlatformSuffix(version string) string {
+func splitPlatformSuffix(version string) (string, string) {
 	idx := strings.IndexByte(version, '-')
 	if idx < 1 {
-		return version
+		return version, ""
 	}
 
 	suffix := version[idx+1:]
 	if isPlatformSuffix(suffix) {
-		return version[:idx]
+		return version[:idx], suffix
 	}
 
-	return version
+	return version, ""
+}
+
+// gemPlatformPURL builds the purl of a platform gem, with qualifiers in sorted order.
+func gemPlatformPURL(name, version, platform, registryURL string) string {
+	parsed, err := purl.Parse(purl.BuildPURLString("gem", name, version, registryURL))
+	if err != nil {
+		return ""
+	}
+	qualifiers := parsed.Qualifiers.Map()
+	qualifiers["platform"] = platform
+	return purl.New(parsed.Type, parsed.Namespace, parsed.Name, parsed.Version, qualifiers).String()
 }
 
 // isPlatformSuffix checks if a string is a Ruby platform suffix.
@@ -223,54 +238,54 @@ type gemfileLockParser struct{}
 
 const gemSpecMinLen = 5 // 4 spaces + at least 1 char
 
-// extractGemSpec extracts gem name and version from "    name (version)" line
-func extractGemSpec(line string) (name, version string, ok bool) {
+// extractGemSpec extracts gem name, version and platform from "    name (version)" line
+func extractGemSpec(line string) (name, version, platform string, ok bool) {
 	// Must start with exactly 4 spaces (not 6 - those are sub-deps)
 	if len(line) < gemSpecMinLen || line[0] != ' ' || line[1] != ' ' || line[2] != ' ' || line[3] != ' ' || line[4] == ' ' {
-		return "", "", false
+		return "", "", "", false
 	}
 
 	// Find the opening paren
 	parenStart := strings.IndexByte(line, '(')
 	if parenStart < gemSpecMinLen {
-		return "", "", false
+		return "", "", "", false
 	}
 
 	// Find closing paren
 	parenEnd := strings.IndexByte(line[parenStart:], ')')
 	if parenEnd < 0 {
-		return "", "", false
+		return "", "", "", false
 	}
 
 	name = strings.TrimSpace(line[4:parenStart])
-	version = stripPlatformSuffix(line[parenStart+1 : parenStart+parenEnd])
+	version, platform = splitPlatformSuffix(line[parenStart+1 : parenStart+parenEnd])
 
-	return name, version, true
+	return name, version, platform, true
 }
 
-// extractChecksum extracts name, version, sha256 from checksum line
-func extractChecksum(line string) (name, version, hash string, ok bool) {
+// extractChecksum extracts the gem key and sha256 from a checksum line
+func extractChecksum(line string) (key gemDepKey, hash string, ok bool) {
 	trimmed := strings.TrimSpace(line)
 
 	// Find paren for version
 	parenStart := strings.IndexByte(trimmed, '(')
 	if parenStart < 1 {
-		return "", "", "", false
+		return gemDepKey{}, "", false
 	}
 	parenEnd := strings.IndexByte(trimmed[parenStart:], ')')
 	if parenEnd < 0 {
-		return "", "", "", false
+		return gemDepKey{}, "", false
 	}
 
-	name = trimmed[:parenStart-1]
-	version = stripPlatformSuffix(trimmed[parenStart+1 : parenStart+parenEnd])
+	key.name = trimmed[:parenStart-1]
+	key.version, key.platform = splitPlatformSuffix(trimmed[parenStart+1 : parenStart+parenEnd])
 
 	// Find sha256=
 	_, hash, ok = strings.Cut(trimmed, "sha256=")
 	if !ok {
-		return "", "", "", false
+		return gemDepKey{}, "", false
 	}
-	return name, version, hash, true
+	return key, hash, true
 }
 
 const sectionSource = "source"
@@ -293,12 +308,12 @@ func detectSection(trimmed string) (section string, ok bool) {
 }
 
 // collectSpec adds a gem from the specs section if not already seen.
-func collectSpec(line string, source core.Source, seen map[gemDepKey]bool, deps *[]core.Dependency) {
-	name, version, ok := extractGemSpec(line)
+func collectSpec(line string, source core.Source, seen map[gemDepKey]bool, keys *[]gemDepKey, deps *[]core.Dependency) {
+	name, version, platform, ok := extractGemSpec(line)
 	if !ok {
 		return
 	}
-	key := gemDepKey{name, version}
+	key := gemDepKey{name, version, platform}
 	if seen[key] {
 		return
 	}
@@ -309,6 +324,10 @@ func collectSpec(line string, source core.Source, seen map[gemDepKey]bool, deps 
 	} else if source.Value != "" {
 		dep.Source = source
 	}
+	if platform != "" {
+		dep.PURL = gemPlatformPURL(name, version, platform, dep.RegistryURL)
+	}
+	*keys = append(*keys, key)
 	*deps = append(*deps, dep)
 }
 
@@ -322,10 +341,10 @@ func collectDirectDep(trimmed string, directDeps map[string]bool) {
 }
 
 // applyDirectAndChecksums marks direct deps and attaches integrity hashes.
-func applyDirectAndChecksums(deps []core.Dependency, directDeps map[string]bool, checksums map[gemDepKey]string) {
+func applyDirectAndChecksums(deps []core.Dependency, keys []gemDepKey, directDeps map[string]bool, checksums map[gemDepKey]string) {
 	for i := range deps {
 		deps[i].Direct = directDeps[deps[i].Name]
-		if hash, ok := checksums[gemDepKey{deps[i].Name, deps[i].Version}]; ok {
+		if hash, ok := checksums[keys[i]]; ok {
 			deps[i].Integrity = "sha256-" + hash
 		}
 	}
@@ -337,6 +356,7 @@ func (p *gemfileLockParser) Parse(filename string, content []byte) (*core.Result
 	checksums := make(map[gemDepKey]string)
 	directDeps := make(map[string]bool)
 	seen := make(map[gemDepKey]bool)
+	var keys []gemDepKey
 
 	section := ""
 	var source core.Source
@@ -381,7 +401,7 @@ func (p *gemfileLockParser) Parse(filename string, content []byte) (*core.Result
 		}
 
 		if section == "specs" {
-			collectSpec(line, source, seen, &deps)
+			collectSpec(line, source, seen, &keys, &deps)
 		}
 
 		if section == "dependencies" && trimmed != "" {
@@ -389,14 +409,14 @@ func (p *gemfileLockParser) Parse(filename string, content []byte) (*core.Result
 		}
 
 		if section == "checksums" {
-			if name, version, hash, ok := extractChecksum(line); ok {
-				checksums[gemDepKey{name, version}] = hash
+			if key, hash, ok := extractChecksum(line); ok {
+				checksums[key] = hash
 			}
 		}
 		return true
 	})
 
-	applyDirectAndChecksums(deps, directDeps, checksums)
+	applyDirectAndChecksums(deps, keys, directDeps, checksums)
 
 	return &core.Result{Dependencies: deps}, nil
 }
