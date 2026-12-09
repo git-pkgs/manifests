@@ -320,8 +320,8 @@ func yarnPatchReplacement(descriptor string) core.Replacement {
 	return core.Replacement{ReplacementName: name, ReplacementVersion: version, Patch: patch}
 }
 
-// pnpmWorkspaceParser reads the overrides and patchedDependencies that pnpm 10
-// keeps in pnpm-workspace.yaml.
+// pnpmWorkspaceParser reads the catalogs, overrides and patchedDependencies
+// that pnpm keeps in pnpm-workspace.yaml.
 type pnpmWorkspaceParser struct{}
 
 func (p *pnpmWorkspaceParser) Parse(filename string, content []byte) (*core.Result, error) {
@@ -333,17 +333,23 @@ func (p *pnpmWorkspaceParser) Parse(filename string, content []byte) (*core.Resu
 		return &core.Result{}, nil
 	}
 	var replacements []core.Replacement
+	var declarations []core.Declaration
 	locations := make(map[string]int)
 	root := document.Content[0]
 	for index := 0; index+1 < len(root.Content); index += 2 {
+		value := root.Content[index+1]
 		switch root.Content[index].Value {
 		case "overrides":
-			collectPnpmOverrides(&replacements, locations, "overrides/", yamlStringMembers(root.Content[index+1]))
+			collectPnpmOverrides(&replacements, locations, "overrides/", yamlStringMembers(value))
 		case "patchedDependencies":
-			collectPnpmPatches(&replacements, locations, "patchedDependencies/", yamlStringMembers(root.Content[index+1]))
+			collectPnpmPatches(&replacements, locations, "patchedDependencies/", yamlStringMembers(value))
+		case "catalog":
+			collectPnpmCatalog(&declarations, locations, "catalog", value)
+		case "catalogs":
+			collectPnpmCatalogs(&declarations, locations, value)
 		}
 	}
-	return &core.Result{Replacements: replacements}, nil
+	return &core.Result{Declarations: declarations, Replacements: replacements}, nil
 }
 
 // yamlStringMembers returns the scalar-valued entries of a YAML mapping.

@@ -588,10 +588,20 @@ with no recorded source keep a `cran` PURL.
 Parsers that do not preserve source locations leave `Declarations` empty.
 Declarations are available for `package.json`, Cargo manifests, `go.mod`, Python
 requirements files, `pyproject.toml`, GitHub Actions workflows, `gleam.toml`,
-`pom.xml`, NuGet project and package files, `Directory.Packages.props`, Chef
-manifests, and `Vagrantfile`. The Maven parser includes parents, dependencies,
-dependency management, plugins, plugin dependencies, plugin management, build
-extensions, and their profile-scoped forms.
+`pom.xml`, NuGet project and package files, `Directory.Packages.props`, pnpm
+catalogs in `pnpm-workspace.yaml`, Chef manifests and `Vagrantfile`. The Maven
+parser includes parents, dependencies, dependency management, plugins, plugin
+dependencies, plugin management, build extensions and their profile-scoped
+forms.
+
+pnpm catalogs offer a version range that workspace packages opt into with a
+`catalog:` specifier, so each entry is a declaration without a matching
+dependency, like a `PackageVersion` in `Directory.Packages.props`. The default
+`catalog` is located as `catalog/<name>` and each named catalog under
+`catalogs` as `catalogs/<catalog>/<name>`, both path escaped. Ranges are kept
+as written, except that an `npm:` alias reports the real package. A
+`package.json` that uses `catalog:` keeps that specifier as its version, since
+`Parse` reads one file at a time.
 
 ### Replacement
 
@@ -619,7 +629,7 @@ on the left side of a replace directive.
 `pnpm.overrides` and `pnpm.patchedDependencies` fields, block by block and in
 source order within each block. `pnpm-workspace.yaml` is parsed as an npm
 supplement for the `overrides` and `patchedDependencies` that pnpm 10 keeps
-there. `Name` is the package a key targets: the last package of a nested npm
+there, alongside its catalogs. `Name` is the package a key targets: the last package of a nested npm
 override, a Yarn path such as `parent/**/child` or a pnpm chain such as
 `parent>child`. A version range in the key, as in `child@^1`, becomes
 `Version`. A pnpm selector splits at its first `>` that is not a comparison,
