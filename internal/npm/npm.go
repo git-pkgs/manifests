@@ -203,20 +203,39 @@ func collectNpmDeclarations(
 			continue
 		}
 		realName, realVersion := parseNpmAlias(name, version)
+		source := npmDependencySource(version)
+		noPURL := source.Kind != ""
 		*dependencies = append(*dependencies, core.Dependency{
 			Name:    realName,
 			Version: realVersion,
 			Scope:   scope,
 			Direct:  true,
+			NoPURL:  noPURL,
+			Source:  source,
 		})
 		*declarations = append(*declarations, core.Declaration{
 			Name:     realName,
 			Version:  realVersion,
 			Scope:    scope,
 			Direct:   true,
+			NoPURL:   noPURL,
 			Location: location + "/" + url.PathEscape(name),
+			Source:   source,
 		})
 	}
+}
+
+// npmDependencySource returns the source a package.json dependency spec names
+// when it installs from outside the npm registry: a Git, GitHub, URL or local
+// path spec, classified as overrides and resolutions classify their values,
+// or a workspace: spec, which links a package from the same workspace. The
+// value is kept as written. Registry ranges, dist-tags, npm: aliases and
+// catalog: specs return an empty Source.
+func npmDependencySource(spec string) core.Source {
+	if strings.HasPrefix(spec, "workspace:") {
+		return core.Source{Kind: core.SourcePath, Value: spec}
+	}
+	return npmReplacementSpec(spec).Source
 }
 
 func npmLicenses(license any, legacy []npmLicense) []string {
