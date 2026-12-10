@@ -1245,6 +1245,59 @@ DEPENDENCIES
 	}
 }
 
+func TestGemfileLockSourceOverrides(t *testing.T) {
+	const revision = "0123456789abcdef0123456789abcdef01234567"
+	const content = `GIT
+  remote: https://github.com/rails/rails.git
+  revision: ` + revision + `
+  branch: main
+  specs:
+    activesupport (8.1.0.alpha)
+    railties (8.1.0.alpha)
+
+PATH
+  remote: vendor/mylib
+  specs:
+    mylib (0.1.0)
+
+GEM
+  remote: https://rubygems.org/
+  specs:
+    rake (13.2.1)
+
+DEPENDENCIES
+  activesupport!
+  mylib!
+  rake
+`
+	r, err := Parse("Gemfile.lock", []byte(content))
+	if err != nil {
+		t.Fatal(err)
+	}
+	git := Source{Kind: SourceGit, Value: "https://github.com/rails/rails.git", Ref: revision, Branch: "main"}
+	want := map[string]struct {
+		source   Source
+		registry string
+		purl     string
+		direct   bool
+	}{
+		"activesupport": {git, "", "pkg:gem/activesupport@8.1.0.alpha", true},
+		"railties":      {git, "", "pkg:gem/railties@8.1.0.alpha", false},
+		"mylib":         {Source{Kind: SourcePath, Value: "vendor/mylib"}, "", "pkg:gem/mylib@0.1.0", true},
+		"rake":          {Source{}, "https://rubygems.org/", "pkg:gem/rake@13.2.1", true},
+	}
+	if len(r.Dependencies) != len(want) {
+		t.Fatalf("got %d dependencies, want %d", len(r.Dependencies), len(want))
+	}
+	for _, d := range r.Dependencies {
+		w, ok := want[d.Name]
+		if !ok || d.Source != w.source || d.RegistryURL != w.registry || d.PURL != w.purl || d.Direct != w.direct {
+			t.Errorf("%s: got source=%+v registry=%q purl=%q direct=%t, want %+v", d.Name, d.Source, d.RegistryURL, d.PURL, d.Direct, w)
+		}
+		delete(want, d.Name)
+	}
+}
+
 func TestPipfileLockRegistryURL(t *testing.T) {
 	content := `{
     "_meta": {

@@ -293,7 +293,7 @@ func detectSection(trimmed string) (section string, ok bool) {
 }
 
 // collectSpec adds a gem from the specs section if not already seen.
-func collectSpec(line string, remote string, seen map[gemDepKey]bool, deps *[]core.Dependency) {
+func collectSpec(line string, source core.Source, seen map[gemDepKey]bool, deps *[]core.Dependency) {
 	name, version, ok := extractGemSpec(line)
 	if !ok {
 		return
@@ -303,13 +303,13 @@ func collectSpec(line string, remote string, seen map[gemDepKey]bool, deps *[]co
 		return
 	}
 	seen[key] = true
-	*deps = append(*deps, core.Dependency{
-		Name:        name,
-		Version:     version,
-		Scope:       core.Runtime,
-		Direct:      false,
-		RegistryURL: remote,
-	})
+	dep := core.Dependency{Name: name, Version: version, Scope: core.Runtime}
+	if source.Kind == core.SourceRegistry {
+		dep.RegistryURL = source.Value
+	} else if source.Value != "" {
+		dep.Source = source
+	}
+	*deps = append(*deps, dep)
 }
 
 // collectDirectDep records a dependency name from the DEPENDENCIES section.
@@ -339,7 +339,7 @@ func (p *gemfileLockParser) Parse(filename string, content []byte) (*core.Result
 	seen := make(map[gemDepKey]bool)
 
 	section := ""
-	currentRemote := ""
+	var source core.Source
 
 	core.ForEachLine(text, func(line string) bool {
 		trimmed := strings.TrimSpace(line)
@@ -347,25 +347,41 @@ func (p *gemfileLockParser) Parse(filename string, content []byte) (*core.Result
 		if s, ok := detectSection(trimmed); ok {
 			section = s
 			if s == sectionSource {
-				currentRemote = ""
+				switch trimmed {
+				case "GEM":
+					source = core.Source{Kind: core.SourceRegistry}
+				case "GIT":
+					source = core.Source{Kind: core.SourceGit}
+				case "PATH":
+					source = core.Source{Kind: core.SourcePath}
+				}
 			}
 			return true
 		}
 
-		// In source sections, look for remote: line
 		if section == sectionSource {
-			if strings.HasPrefix(trimmed, "remote:") {
-				currentRemote = strings.TrimSpace(trimmed[7:])
+			field, value, ok := strings.Cut(trimmed, ":")
+			if !ok {
 				return true
 			}
-			if trimmed == "specs:" {
+			value = strings.TrimSpace(value)
+			switch field {
+			case "remote":
+				source.Value = value
+			case "revision":
+				source.Ref = value
+			case "branch":
+				source.Branch = value
+			case "tag":
+				source.Tag = value
+			case "specs":
 				section = "specs"
 			}
 			return true
 		}
 
 		if section == "specs" {
-			collectSpec(line, currentRemote, seen, &deps)
+			collectSpec(line, source, seen, &deps)
 		}
 
 		if section == "dependencies" && trimmed != "" {
