@@ -1,10 +1,11 @@
 package julia
 
 import (
-	"github.com/git-pkgs/manifests/internal/core"
 	"strings"
 
 	"github.com/BurntSushi/toml"
+	"github.com/git-pkgs/manifests/internal/core"
+	"github.com/git-pkgs/purl"
 )
 
 func init() {
@@ -14,6 +15,13 @@ func init() {
 }
 
 const juliaDepPrefix = "[[deps."
+
+func packageURL(name, version, uuid string) string {
+	if uuid == "" {
+		return ""
+	}
+	return purl.New("julia", "", name, version, map[string]string{"uuid": uuid}).String()
+}
 
 // extractJuliaDepName extracts name from [[deps.Name]]
 func extractJuliaDepName(line string) (string, bool) {
@@ -25,6 +33,19 @@ func extractJuliaDepName(line string) (string, bool) {
 		return "", false
 	}
 	return line[len(juliaDepPrefix):end], true
+}
+
+// UUIDs, versions and tree hashes in Pkg manifests are quoted scalars.
+func fieldValue(value string) string {
+	value = strings.TrimSpace(value)
+	if len(value) < 2 || (value[0] != '"' && value[0] != '\'') {
+		return ""
+	}
+	end := strings.IndexByte(value[1:], value[0])
+	if end < 0 {
+		return ""
+	}
+	return value[1 : end+1]
 }
 
 // juliaProjectParser parses Julia Project.toml files.
@@ -45,7 +66,7 @@ func (p *juliaProjectParser) Parse(filename string, content []byte) (*core.Resul
 
 	var deps []core.Dependency
 
-	for name := range project.Deps {
+	for name, uuid := range project.Deps {
 		version := ""
 		if v, ok := project.Compat[name]; ok {
 			version = v
@@ -54,6 +75,7 @@ func (p *juliaProjectParser) Parse(filename string, content []byte) (*core.Resul
 		deps = append(deps, core.Dependency{
 			Name:    name,
 			Version: version,
+			PURL:    packageURL(name, "", uuid),
 			Scope:   core.Runtime,
 			Direct:  true,
 		})
@@ -62,60 +84,55 @@ func (p *juliaProjectParser) Parse(filename string, content []byte) (*core.Resul
 	return &core.Result{Name: project.Name, Version: project.Version, Dependencies: deps}, nil
 }
 
-// juliaManifestParser parses Julia Manifest.toml files using regex for speed.
+// juliaManifestParser scans the dependency tables in Julia Manifest.toml files.
 type juliaManifestParser struct{}
 
 func (p *juliaManifestParser) Parse(filename string, content []byte) (*core.Result, error) {
 	text := string(content)
 	deps := make([]core.Dependency, 0, core.EstimateDeps(len(content)))
 
-	var currentName, currentVersion, currentGitSHA string
+	var current core.Dependency
+	var uuid, gitSHA string
+	finishDep := func() {
+		if current.Name == "" {
+			return
+		}
+		if current.Version == "" {
+			current.Version = gitSHA
+		}
+		current.PURL = packageURL(current.Name, current.Version, uuid)
+		deps = append(deps, current)
+		current = core.Dependency{}
+		uuid, gitSHA = "", ""
+	}
 
 	core.ForEachLine(text, func(line string) bool {
-		// Start of a dep block [[deps.Name]]
-		if name, ok := extractJuliaDepName(line); ok {
-			// Save previous dep
-			if currentName != "" {
-				version := currentVersion
-				if version == "" {
-					version = currentGitSHA
-				}
-				deps = append(deps, core.Dependency{
-					Name:    currentName,
-					Version: version,
-					Scope:   core.Runtime,
-					Direct:  false,
-				})
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "[") {
+			// A nested table such as [deps.Name.weakdeps] contains references
+			// to other packages, not fields of the current dependency.
+			finishDep()
+			if name, ok := extractJuliaDepName(line); ok {
+				current = core.Dependency{Name: name, Scope: core.Runtime}
 			}
-			currentName = name
-			currentVersion = ""
-			currentGitSHA = ""
 			return true
 		}
 
-		if currentName != "" {
-			if v, ok := core.ExtractQuotedValue(line, "version = "); ok {
-				currentVersion = v
-			} else if v, ok := core.ExtractQuotedValue(line, "git-tree-sha1 = "); ok {
-				currentGitSHA = v
+		if current.Name != "" {
+			key, value, _ := strings.Cut(line, "=")
+			switch strings.TrimSpace(key) {
+			case "uuid":
+				uuid = fieldValue(value)
+			case "version":
+				current.Version = fieldValue(value)
+			case "git-tree-sha1":
+				gitSHA = fieldValue(value)
 			}
 		}
 		return true
 	})
 
-	// Don't forget the last dep
-	if currentName != "" {
-		version := currentVersion
-		if version == "" {
-			version = currentGitSHA
-		}
-		deps = append(deps, core.Dependency{
-			Name:    currentName,
-			Version: version,
-			Scope:   core.Runtime,
-			Direct:  false,
-		})
-	}
+	finishDep()
 
 	return &core.Result{Dependencies: deps}, nil
 }
