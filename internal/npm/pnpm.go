@@ -6,7 +6,8 @@ import (
 )
 
 func init() {
-	core.Register("npm", core.Lockfile, &pnpmLockParser{}, core.ExactMatch("pnpm-lock.yaml"))
+	// shrinkwrap.yaml is the pnpm 1 and 2 name for the same lockfile.
+	core.Register("npm", core.Lockfile, &pnpmLockParser{}, core.ExactMatch("pnpm-lock.yaml", "shrinkwrap.yaml"))
 }
 
 // extractPnpmPackageKey extracts package key from "  /name/ver:" or "  '@scope/name@ver':" lines
@@ -65,7 +66,7 @@ func extractPnpmTarball(line string) (string, bool) {
 	return "", false
 }
 
-// pnpmLockParser parses pnpm-lock.yaml files using regex for speed.
+// pnpmLockParser parses pnpm-lock.yaml and legacy shrinkwrap.yaml files using regex for speed.
 type pnpmLockParser struct{}
 
 // pnpmPackageState tracks the current package being parsed within the packages section.
@@ -161,6 +162,12 @@ func (p *pnpmLockParser) Parse(filename string, content []byte) (*core.Result, e
 			state = pnpmPackageState{key: key}
 			return true
 		}
+		// An unreadable key such as github.com/user/repo/sha still ends the previous package.
+		if core.LeadingSpaces(line) == indent && strings.HasSuffix(line, ":") {
+			deps = buildDependency(deps, state)
+			state = pnpmPackageState{}
+			return true
+		}
 
 		// Collect metadata within a package block
 		if state.key != "" {
@@ -192,7 +199,7 @@ func parsePnpmPackageKey(key string) (name, version string) {
 			// Check if this is v5 style (@scope/name/version)
 			if nextSlash := strings.Index(afterScope, "/"); nextSlash > 0 {
 				name = "@" + rest[:slashIdx+1+nextSlash]
-				version = afterScope[nextSlash+1:]
+				version = trimPnpmPeerSegment(afterScope[nextSlash+1:])
 				// Remove any suffixes like (react@18.2.0)
 				if parenIdx := strings.Index(version, "("); parenIdx > 0 {
 					version = version[:parenIdx]
@@ -214,7 +221,7 @@ func parsePnpmPackageKey(key string) (name, version string) {
 		// v5 style: name/version
 		if slashIdx := strings.Index(key, "/"); slashIdx > 0 {
 			name = key[:slashIdx]
-			version = key[slashIdx+1:]
+			version = trimPnpmPeerSegment(key[slashIdx+1:])
 			if parenIdx := strings.Index(version, "("); parenIdx > 0 {
 				version = version[:parenIdx]
 			}
@@ -232,4 +239,12 @@ func parsePnpmPackageKey(key string) (name, version string) {
 	}
 
 	return "", ""
+}
+
+// trimPnpmPeerSegment drops the peer path segment of shrinkwrap.yaml keys such as /acorn-jsx/5.1.0/acorn@6.3.0.
+func trimPnpmPeerSegment(version string) string {
+	if slashIdx := strings.Index(version, "/"); slashIdx > 0 && !strings.Contains(version[:slashIdx], "(") {
+		return version[:slashIdx]
+	}
+	return version
 }

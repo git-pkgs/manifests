@@ -79,7 +79,7 @@ func main() {
 | nimble | *.nimble | |
 | nix | flake.nix | flake.lock, sources.json |
 | pre-commit | .pre-commit-config.yaml, prek.toml | |
-| npm | package.json | package-lock.json, npm-shrinkwrap.json, yarn.lock, pnpm-lock.yaml, bun.lock, npm-ls.json |
+| npm | package.json | package-lock.json, npm-shrinkwrap.json, yarn.lock, pnpm-lock.yaml, shrinkwrap.yaml, bun.lock, npm-ls.json |
 | nuget | *.csproj, *.vbproj, *.fsproj, *.nuspec, packages.config, Directory.Packages.props, Project.json | packages.lock.json, paket.lock, project.assets.json, *.deps.json, Project.lock.json |
 | opam | opam, *.opam | |
 | pub | pubspec.yaml | pubspec.lock |
@@ -245,6 +245,7 @@ replacement can install a different source than the declared repository.
 | npm-shrinkwrap.json | ✓ | ✓ | ✓ | ✓ |
 | yarn.lock | ✓ | ✓ | | |
 | pnpm-lock.yaml | ✓ | ✓ | ✓ | |
+| shrinkwrap.yaml | ✓ | ✓ | ✓ | |
 | bun.lock | ✓ | ✓ | | |
 | npm-ls.json | ✓ | ✓ | ✓ | |
 | deno.lock | | ✓ | | |
@@ -307,6 +308,8 @@ replacement can install a different source than the declared repository.
 | lake-manifest.json | ✓ | | | ✓ |
 | Package.resolved | | | | |
 | apm.lock.yaml, apm.lock | | ✓ | ✓ | ✓ |
+
+**pnpm shrinkwrap.yaml:** pnpm 1 and 2 wrote their lockfile as `shrinkwrap.yaml` (`shrinkwrapVersion: 3`), which is unrelated to npm's `npm-shrinkwrap.json`. It is read by the `pnpm-lock.yaml` parser. Its package keys can carry peer dependencies as an extra path segment, as in `/acorn-jsx/5.1.0/acorn@6.3.0`, which is dropped from `Version`. Keys that are not registry packages, such as `github.com/user/repo/<sha>`, are skipped.
 
 **Supplement files:** go.sum is parsed as a supplement rather than a lockfile. It provides integrity hashes that can be matched against go.mod dependencies by name and version, but it doesn't represent a standalone dependency tree.
 
