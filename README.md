@@ -309,7 +309,7 @@ replacement can install a different source than the declared repository.
 | Package.resolved | | | | |
 | apm.lock.yaml, apm.lock | | ✓ | ✓ | ✓ |
 
-**pnpm shrinkwrap.yaml:** pnpm 1 and 2 wrote their lockfile as `shrinkwrap.yaml` (`shrinkwrapVersion: 3`), which is unrelated to npm's `npm-shrinkwrap.json`. It is read by the `pnpm-lock.yaml` parser. Its package keys can carry peer dependencies as an extra path segment, as in `/acorn-jsx/5.1.0/acorn@6.3.0`, which is dropped from `Version`. Keys that are not registry packages, such as `github.com/user/repo/<sha>`, are skipped.
+**pnpm shrinkwrap.yaml:** pnpm 1 and 2 wrote their lockfile as `shrinkwrap.yaml` (`shrinkwrapVersion: 3`), which is unrelated to npm's `npm-shrinkwrap.json`. It is read by the `pnpm-lock.yaml` parser. Its package keys can carry peer dependencies as an extra path segment, as in `/acorn-jsx/5.1.0/acorn@6.3.0`, which is dropped from `Version` like the `_peer` suffix of `pnpm-lock.yaml` v5 keys and the `(peer)` suffix of later ones. A git-hosted key such as `github.com/user/repo/<sha>`, in either file, is reported from its `name` and `version` fields with its tarball as the `RegistryURL`.
 
 **Supplement files:** go.sum is parsed as a supplement rather than a lockfile. It provides integrity hashes that can be matched against go.mod dependencies by name and version, but it doesn't represent a standalone dependency tree.
 
