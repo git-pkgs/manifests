@@ -752,6 +752,14 @@ func TestPnpmLockV5(t *testing.T) {
 		}
 	}
 
+	// /debug/2.2.0_supports-color@1.2.0 drops its peer suffix.
+	var debugVersions []string
+	for _, d := range depMap["debug"] {
+		debugVersions = append(debugVersions, d.Version)
+	}
+	if !reflect.DeepEqual(debugVersions, []string{"2.2.0", "2.6.9"}) {
+		t.Errorf("debug versions = %q", debugVersions)
+	}
 }
 
 func TestPnpmLockV6(t *testing.T) {
