@@ -880,6 +880,51 @@ func TestPURL(t *testing.T) {
 	t.Error("express dependency not found")
 }
 
+func TestJuliaPackageURLs(t *testing.T) {
+	const uuid = "cd3eb016-35fb-5094-929b-558a96fad6f3"
+	tests := []struct {
+		file    string
+		content string
+		want    map[string]string
+	}{
+		{"Project.toml", "[deps]\nHTTP = \"" + uuid + "\"\n[compat]\nHTTP = \"1\"", map[string]string{
+			"HTTP": "pkg:julia/HTTP?uuid=" + uuid,
+		}},
+		{"Manifest.toml", `[[deps.HTTP]]
+uuid = "cd3eb016-35fb-5094-929b-558a96fad6f3"
+version = "1.5.0"
+[deps.HTTP.weakdeps]
+uuid = "682c06a0-de6a-54ab-a142-c8b1cf79cde6"
+[[deps.LocalPkg]]
+path = "../LocalPkg"
+[[deps.JSON]]
+  uuid='682c06a0-de6a-54ab-a142-c8b1cf79cde6'
+  git-tree-sha1 = "38ac246bf4a68277c998730d815d58b204a5a725"
+`, map[string]string{
+			"HTTP":     "pkg:julia/HTTP@1.5.0?uuid=" + uuid,
+			"LocalPkg": "",
+			"JSON":     "pkg:julia/JSON@38ac246bf4a68277c998730d815d58b204a5a725?uuid=682c06a0-de6a-54ab-a142-c8b1cf79cde6",
+		}},
+		{"REQUIRE", "HTTP 1.0\n", map[string]string{"HTTP": ""}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.file, func(t *testing.T) {
+			result, err := Parse(tt.file, []byte(tt.content))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(result.Dependencies) != len(tt.want) {
+				t.Fatalf("got %d dependencies, want %d", len(result.Dependencies), len(tt.want))
+			}
+			for _, dep := range result.Dependencies {
+				if want, ok := tt.want[dep.Name]; !ok || dep.PURL != want || dep.Ecosystem != "julia" {
+					t.Errorf("%s: ecosystem %q, PURL %q; want julia, %q", dep.Name, dep.Ecosystem, dep.PURL, want)
+				}
+			}
+		})
+	}
+}
+
 func TestSwiftSourcePURLs(t *testing.T) {
 	content, err := os.ReadFile("testdata/swift/Package.resolved.2")
 	if err != nil {
