@@ -200,6 +200,16 @@ in `optional_applications` have optional scope. Applications that ship with
 Erlang/OTP or Elixir, such as `kernel`, `stdlib` and `logger`, are not packages,
 so they are skipped.
 
+### Bundler lockfile output
+
+Each gem in the `specs` of a `Gemfile.lock` or `gems.locked` is one locked
+file, so platform gems such as `nokogiri (1.16.5-arm64-darwin)` and
+`nokogiri (1.16.5-x86_64-linux)` are separate dependencies. `Version` drops the
+platform, which goes in the PURL's `platform` qualifier instead:
+`pkg:gem/nokogiri@1.16.5?platform=arm64-darwin`. A gem without a platform keeps
+a plain PURL, which names the pure Ruby gem. `CHECKSUMS` entries match by name,
+version and platform, so each file gets its own `Integrity`.
+
 ### vcpkg CONTROL output
 
 Classic vcpkg ports declare their dependencies in `ports/<port>/CONTROL`. The

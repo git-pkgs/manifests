@@ -2,6 +2,7 @@ package gem
 
 import (
 	"os"
+	"reflect"
 	"testing"
 
 	"github.com/git-pkgs/manifests/internal/core"
@@ -408,35 +409,36 @@ func TestGemfileLockWithPlatforms(t *testing.T) {
 		t.Fatalf("Parse failed: %v", err)
 	}
 
-	// Should deduplicate platform variants: 7 unique packages
-	if len(res.Dependencies) != 7 {
-		t.Fatalf("expected 7 dependencies (deduplicated), got %d", len(res.Dependencies))
+	// Each platform gem is its own locked file; the platform goes in the purl, not the version.
+	type entry struct{ name, version, purl string }
+	want := []entry{
+		{"commonmarker", "2.4.0", ""},
+		{"commonmarker", "2.4.0", "pkg:gem/commonmarker@2.4.0?platform=arm64-darwin"},
+		{"commonmarker", "2.4.0", "pkg:gem/commonmarker@2.4.0?platform=x86_64-darwin"},
+		{"commonmarker", "2.4.0", "pkg:gem/commonmarker@2.4.0?platform=x86_64-linux"},
+		{"nokogiri", "1.18.0", ""},
+		{"nokogiri", "1.18.0", "pkg:gem/nokogiri@1.18.0?platform=aarch64-linux"},
+		{"nokogiri", "1.18.0", "pkg:gem/nokogiri@1.18.0?platform=arm64-darwin"},
+		{"nokogiri", "1.18.0", "pkg:gem/nokogiri@1.18.0?platform=x86_64-darwin"},
+		{"nokogiri", "1.18.0", "pkg:gem/nokogiri@1.18.0?platform=x86_64-linux"},
+		{"sassc", "2.4.0", ""},
+		{"sassc", "2.4.0", "pkg:gem/sassc@2.4.0?platform=x86_64-linux-gnu"},
+		{"google-protobuf", "4.30.0", ""},
+		{"google-protobuf", "4.30.0", "pkg:gem/google-protobuf@4.30.0?platform=x86_64-linux"},
+		{"ffi", "1.17.0", ""},
+		{"ffi", "1.17.0", "pkg:gem/ffi@1.17.0?platform=java"},
+		{"grpc", "1.70.0", ""},
+		{"grpc", "1.70.0", "pkg:gem/grpc@1.70.0?platform=x86_64-linux-musl"},
+		{"prerelease-gem", "1.0.0-beta", ""}, // a pre-release suffix is not a platform
 	}
-
-	depMap := make(map[string]core.Dependency)
+	var got []entry
 	for _, d := range res.Dependencies {
-		depMap[d.Name] = d
-	}
-
-	// Versions should have platform suffixes stripped
-	expected := map[string]string{
-		"commonmarker":    "2.4.0",
-		"nokogiri":        "1.18.0",
-		"sassc":           "2.4.0",
-		"google-protobuf": "4.30.0",
-		"ffi":             "1.17.0",
-		"grpc":            "1.70.0",
-		"prerelease-gem":  "1.0.0-beta", // pre-release suffix should be preserved
-	}
-
-	for name, wantVer := range expected {
-		dep, ok := depMap[name]
-		if !ok {
-			t.Errorf("expected %s dependency", name)
-			continue
+		got = append(got, entry{d.Name, d.Version, d.PURL})
+		if !d.Direct {
+			t.Errorf("%s should be direct", d.Name)
 		}
-		if dep.Version != wantVer {
-			t.Errorf("%s version = %q, want %q", name, dep.Version, wantVer)
-		}
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("dependencies = %+v", got)
 	}
 }
