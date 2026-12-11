@@ -273,6 +273,79 @@ func TestDenoImportSources(t *testing.T) {
 	}
 }
 
+func TestPackageJSONSourceSpecs(t *testing.T) {
+	// https://github.com/git-pkgs/manifests/issues/178
+	content := []byte(`{"name":"app",
+  "dependencies":{
+    "local-lib":"file:../local-lib",
+    "ws-lib":"workspace:*",
+    "debug":"github:debug-js/debug#4.3.4",
+    "express":"git+https://github.com/expressjs/express.git#4.18.2",
+    "left-pad":"https://example.com/left-pad-1.3.0.tgz",
+    "short":"user/short#v1",
+    "linked":"link:../linked",
+    "lodash":"^4.17.21",
+    "react":"catalog:",
+    "alias":"npm:chalk@5.3.0"
+  },
+  "devDependencies":{"tool":"git@github.com:org/tool.git"}
+}`)
+
+	want := map[string]struct {
+		version, purl string
+		source        Source
+	}{
+		"local-lib": {"file:../local-lib", "", Source{Kind: SourcePath, Value: "file:../local-lib"}},
+		"ws-lib":    {"workspace:*", "", Source{Kind: SourcePath, Value: "workspace:*"}},
+		"debug":     {"github:debug-js/debug#4.3.4", "", Source{Kind: SourceGitHub, Value: "debug-js/debug", Ref: "4.3.4"}},
+		"express": {"git+https://github.com/expressjs/express.git#4.18.2", "",
+			Source{Kind: SourceGit, Value: "git+https://github.com/expressjs/express.git", Ref: "4.18.2"}},
+		"left-pad": {"https://example.com/left-pad-1.3.0.tgz", "", Source{Kind: SourceURL, Value: "https://example.com/left-pad-1.3.0.tgz"}},
+		"short":    {"user/short#v1", "", Source{Kind: SourceGitHub, Value: "user/short", Ref: "v1"}},
+		"linked":   {"link:../linked", "", Source{Kind: SourcePath, Value: "link:../linked"}},
+		"tool":     {"git@github.com:org/tool.git", "", Source{Kind: SourceGit, Value: "git@github.com:org/tool.git"}},
+		"lodash":   {"^4.17.21", "pkg:npm/lodash", Source{}},
+		"react":    {"catalog:", "pkg:npm/react", Source{}},
+		"chalk":    {"5.3.0", "pkg:npm/chalk", Source{}},
+	}
+
+	result, err := Parse("package.json", content)
+	if err != nil {
+		t.Fatalf("Parse failed: %v", err)
+	}
+	if len(result.Dependencies) != len(want) || len(result.Declarations) != len(want) {
+		t.Fatalf("got %d dependencies and %d declarations, want %d", len(result.Dependencies), len(result.Declarations), len(want))
+	}
+	for _, dep := range result.Dependencies {
+		w, ok := want[dep.Name]
+		if !ok {
+			t.Errorf("unexpected dependency %q", dep.Name)
+			continue
+		}
+		if dep.Version != w.version || dep.PURL != w.purl || dep.Source != w.source || dep.NoPURL != (w.purl == "") {
+			t.Errorf("%s = {Version %q PURL %q NoPURL %v Source %+v}, want {Version %q PURL %q NoPURL %v Source %+v}",
+				dep.Name, dep.Version, dep.PURL, dep.NoPURL, dep.Source, w.version, w.purl, w.purl == "", w.source)
+		}
+		if w.purl == "" && dep.Ecosystem != "" {
+			t.Errorf("%s Ecosystem = %q, want empty for a source-only entry", dep.Name, dep.Ecosystem)
+		}
+	}
+	for _, decl := range result.Declarations {
+		w, ok := want[decl.Name]
+		if !ok {
+			t.Errorf("unexpected declaration %q", decl.Name)
+			continue
+		}
+		if decl.Version != w.version || decl.Source != w.source || decl.NoPURL != (w.purl == "") {
+			t.Errorf("declaration %s = {Version %q NoPURL %v Source %+v}, want {Version %q NoPURL %v Source %+v}",
+				decl.Name, decl.Version, decl.NoPURL, decl.Source, w.version, w.purl == "", w.source)
+		}
+		if w.purl == "" && decl.PURL != "" {
+			t.Errorf("declaration %s PURL = %q, want empty", decl.Name, decl.PURL)
+		}
+	}
+}
+
 func TestRenvLockSources(t *testing.T) {
 	// https://github.com/git-pkgs/manifests/issues/123
 	content := []byte(`{

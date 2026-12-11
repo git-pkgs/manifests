@@ -587,6 +587,16 @@ In `deno.json`, remote URL imports use the `url` source kind. Local path and
 by their import map key, with `NoPURL` set. Runtime builtins such as `node:fs`,
 inline `data:` modules and bare values are not reported as dependencies.
 
+In `package.json`, a dependency whose spec installs from outside the npm
+registry is a source-only entry with `NoPURL` set, and its spec stays as
+`Version`. `github:` specs and bare `owner/repo` shorthands use the `github`
+source kind, and `git+`, `git://` and `git@` URLs use the `git` kind. Both
+keep the part after `#` in `Ref`. Tarball URLs use the `url` kind. `file:`,
+`link:` and `portal:` specs and relative or absolute paths use the `path`
+kind, and so do `workspace:` specs, which link a package from the same
+workspace. Registry ranges, dist-tags, `npm:` aliases and `catalog:` specs
+keep their npm PURL.
+
 In `renv.lock`, packages installed from a repository use the `registry` source
 kind with the recorded repository name. CRAN packages keep a `cran` PURL, as
 do packages from Posit Package Manager recorded as `RSPM`, `PPM` or `P3M`.
