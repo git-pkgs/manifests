@@ -203,20 +203,34 @@ func collectNpmDeclarations(
 			continue
 		}
 		realName, realVersion := parseNpmAlias(name, version)
+		source := npmDependencySource(version)
+		noPURL := source.Kind != ""
 		*dependencies = append(*dependencies, core.Dependency{
 			Name:    realName,
 			Version: realVersion,
 			Scope:   scope,
 			Direct:  true,
+			NoPURL:  noPURL,
+			Source:  source,
 		})
 		*declarations = append(*declarations, core.Declaration{
 			Name:     realName,
 			Version:  realVersion,
 			Scope:    scope,
 			Direct:   true,
+			NoPURL:   noPURL,
 			Location: location + "/" + url.PathEscape(name),
+			Source:   source,
 		})
 	}
+}
+
+// npmDependencySource classifies a dependency spec whose source is outside the npm registry.
+func npmDependencySource(spec string) core.Source {
+	if strings.HasPrefix(spec, "workspace:") {
+		return core.Source{Kind: core.SourcePath, Value: spec}
+	}
+	return npmReplacementSpec(spec).Source
 }
 
 func npmLicenses(license any, legacy []npmLicense) []string {

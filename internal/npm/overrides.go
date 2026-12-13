@@ -268,13 +268,15 @@ func npmReplacementSpec(spec string) core.Replacement {
 	case strings.HasPrefix(spec, "github:"):
 		value, ref, _ := strings.Cut(strings.TrimPrefix(spec, "github:"), "#")
 		return core.Replacement{Source: core.Source{Kind: core.SourceGitHub, Value: value, Ref: ref}}
-	case strings.HasPrefix(spec, "git+"), strings.HasPrefix(spec, "git://"), strings.HasPrefix(spec, "git@"):
+	case strings.HasPrefix(spec, "git+"), strings.HasPrefix(spec, "git://"), strings.HasPrefix(spec, "git@"),
+		strings.HasPrefix(spec, "gitlab:"), strings.HasPrefix(spec, "bitbucket:"), strings.HasPrefix(spec, "gist:"):
 		value, ref, _ := strings.Cut(spec, "#")
 		return core.Replacement{Source: core.Source{Kind: core.SourceGit, Value: value, Ref: ref}}
 	case strings.HasPrefix(spec, "http://"), strings.HasPrefix(spec, "https://"):
 		return core.Replacement{Source: core.Source{Kind: core.SourceURL, Value: spec}}
 	case strings.HasPrefix(spec, "file:"), strings.HasPrefix(spec, "link:"), strings.HasPrefix(spec, "portal:"),
-		strings.HasPrefix(spec, "./"), strings.HasPrefix(spec, "../"), strings.HasPrefix(spec, "/"):
+		strings.HasPrefix(spec, "./"), strings.HasPrefix(spec, "../"), strings.HasPrefix(spec, "/"),
+		strings.HasPrefix(spec, "~/"):
 		return core.Replacement{Source: core.Source{Kind: core.SourcePath, Value: spec}}
 	case !strings.Contains(spec, ":") && strings.Contains(spec, "/") && !strings.HasPrefix(spec, "@"):
 		value, ref, _ := strings.Cut(spec, "#")
