@@ -225,12 +225,7 @@ func collectNpmDeclarations(
 	}
 }
 
-// npmDependencySource returns the source a package.json dependency spec names
-// when it installs from outside the npm registry: a Git, GitHub, URL or local
-// path spec, classified as overrides and resolutions classify their values,
-// or a workspace: spec, which links a package from the same workspace. The
-// value is kept as written. Registry ranges, dist-tags, npm: aliases and
-// catalog: specs return an empty Source.
+// npmDependencySource classifies a dependency spec whose source is outside the npm registry.
 func npmDependencySource(spec string) core.Source {
 	if strings.HasPrefix(spec, "workspace:") {
 		return core.Source{Kind: core.SourcePath, Value: spec}
