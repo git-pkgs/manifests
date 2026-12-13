@@ -11,7 +11,7 @@ func init() {
 }
 
 // extractPnpmPackageKey extracts package key from "  /name/ver:" or "  '@scope/name@ver':" lines
-// indented by exactly indent spaces.
+// indented by exactly indent spaces. Host-prefixed and local keys are returned too.
 func extractPnpmPackageKey(line string, indent int) (string, bool) {
 	// Must start with exactly indent spaces so nested keys (peerDependenciesMeta etc) are skipped
 	if indent == 0 || len(line) < indent+2 || core.LeadingSpaces(line) != indent {
@@ -26,12 +26,25 @@ func extractPnpmPackageKey(line string, indent int) (string, bool) {
 	if len(key) >= 2 && (key[0] == '\'' || key[0] == '"') {
 		key = key[1 : len(key)-1]
 	}
-	// v5 format starts with /, scoped v6+ starts with @,
-	// non-scoped v6+ (e.g. "acorn@5.7.4") must contain @ as version separator
-	if len(key) == 0 || (key[0] != '/' && key[0] != '@' && !strings.Contains(key, "@")) {
+	if len(key) == 0 {
 		return "", false
 	}
 	return key, true
+}
+
+// isPnpmHostedKey reports whether key is host-prefixed like github.com/user/repo/sha rather than name@version.
+func isPnpmHostedKey(key string) bool {
+	if key[0] == '/' || key[0] == '@' {
+		return false
+	}
+	atIdx := strings.IndexByte(key, '@')
+	slashIdx := strings.IndexByte(key, '/')
+	return atIdx < 0 || (slashIdx >= 0 && slashIdx < atIdx)
+}
+
+// isPnpmLocalKey reports whether key points at a local tarball or directory.
+func isPnpmLocalKey(key string) bool {
+	return strings.HasPrefix(key, "file:") || strings.HasPrefix(key, "link:")
 }
 
 // extractPnpmIntegrity extracts sha hash from "integrity: shaXXX" pattern
@@ -193,13 +206,16 @@ func (p *pnpmLockParser) Parse(filename string, content []byte) (*core.Result, e
 		// Package key line
 		if key, ok := extractPnpmPackageKey(line, indent); ok {
 			deps = buildDependency(deps, state)
-			state = pnpmPackageState{key: key}
-			return true
-		}
-		// A host-prefixed key such as github.com/user/repo/sha takes its name and version from fields.
-		if core.LeadingSpaces(line) == indent && strings.HasSuffix(line, ":") {
-			deps = buildDependency(deps, state)
-			state = pnpmPackageState{key: strings.TrimSpace(line[:len(line)-1]), hosted: true}
+			switch {
+			case !isPnpmHostedKey(key):
+				state = pnpmPackageState{key: key}
+			case isPnpmLocalKey(key):
+				// Local packages are not reported.
+				state = pnpmPackageState{}
+			default:
+				// A host-prefixed key such as github.com/user/repo/sha takes its name and version from fields.
+				state = pnpmPackageState{key: key, hosted: true}
+			}
 			return true
 		}
 		if state.hosted {
@@ -237,28 +253,29 @@ func parsePnpmPackageKey(key string) (name, version string) {
 		rest := key[1:] // skip first @
 		if slashIdx := strings.Index(rest, "/"); slashIdx > 0 {
 			afterScope := rest[slashIdx+1:]
-			// Check if this is v5 style (@scope/name/version)
-			if nextSlash := strings.Index(afterScope, "/"); nextSlash > 0 {
-				return "@" + rest[:slashIdx+1+nextSlash], trimPnpmPeerSuffix(afterScope[nextSlash+1:])
-			}
-			// Check for v6+ style (@scope/name@version)
-			if atIdx := strings.Index(afterScope, "@"); atIdx > 0 {
-				return "@" + rest[:slashIdx+1+atIdx], afterScope[atIdx+1:]
+			if name, version, ok := splitPnpmNameVersion(afterScope); ok {
+				return "@" + rest[:slashIdx+1] + name, version
 			}
 		}
-	} else {
-		// Non-scoped package
-		// v5 style: name/version
-		if slashIdx := strings.Index(key, "/"); slashIdx > 0 {
-			return key[:slashIdx], trimPnpmPeerSuffix(key[slashIdx+1:])
-		}
-		// v6+ style: name@version
-		if atIdx := strings.LastIndex(key, "@"); atIdx > 0 {
-			return key[:atIdx], key[atIdx+1:]
-		}
+	} else if name, version, ok := splitPnpmNameVersion(key); ok {
+		return name, version
 	}
 
 	return "", ""
+}
+
+// splitPnpmNameVersion splits name@version (v6+) or name/version (v5), whichever separator comes first.
+func splitPnpmNameVersion(key string) (name, version string, ok bool) {
+	atIdx := strings.IndexByte(key, '@')
+	slashIdx := strings.IndexByte(key, '/')
+	// A v6+ version may be a URL or path that contains /.
+	if atIdx > 0 && (slashIdx < 0 || atIdx < slashIdx) {
+		return key[:atIdx], key[atIdx+1:], true
+	}
+	if slashIdx > 0 {
+		return key[:slashIdx], trimPnpmPeerSuffix(key[slashIdx+1:]), true
+	}
+	return "", "", false
 }
 
 // trimPnpmPeerSuffix drops the peer suffix of v5 keys (1.0.0_peer@1) and shrinkwrap keys (1.0.0/peer@1).

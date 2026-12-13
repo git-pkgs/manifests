@@ -65,6 +65,9 @@ func TestParsePnpmPackageKeyPeerSuffix(t *testing.T) {
 		"/@babel/core@7.0.0(@types/node@20.1.0)":                             {"@babel/core", "7.0.0"},
 		"/foo/1.0.0_@types+node@20.1.0":                                      {"foo", "1.0.0"},
 		"/@scope/bar/2.0.0_react@18.2.0":                                     {"@scope/bar", "2.0.0"},
+		"repo@https://codeload.github.com/user/repo/tar.gz/abc":              {"repo", "https://codeload.github.com/user/repo/tar.gz/abc"},
+		"foo@file:packages/foo":                                              {"foo", "file:packages/foo"},
+		"@scope/repo@https://codeload.github.com/user/repo/tar.gz/abc":       {"@scope/repo", "https://codeload.github.com/user/repo/tar.gz/abc"},
 	} {
 		name, version := parsePnpmPackageKey(key)
 		if [2]string{name, version} != want {
@@ -93,15 +96,36 @@ packages:
   github.com/user/unnamed/fedcba9876543210:
     resolution: {tarball: https://codeload.github.com/user/unnamed/tar.gz/fedcba9876543210}
     dev: false
+
+  github.com/user/peer/abc(react@18.2.0):
+    resolution: {tarball: https://codeload.github.com/user/peer/tar.gz/abc}
+    name: '@scope/peer'
+    version: 1.0.0
+
+  github.com/user/legacy/abc_react@18.2.0:
+    resolution: {tarball: https://codeload.github.com/user/legacy/tar.gz/abc}
+    name: legacy
+    version: 2.0.0
+
+  file:vendor/foo-1.0.0.tgz:
+    resolution: {integrity: sha512-local, tarball: file:vendor/foo-1.0.0.tgz}
+    name: lodash
+    version: 4.17.20
+
+  link:packages/bar:
+    name: bar
+    version: 0.0.0
 `)
 	res, err := (&pnpmLockParser{}).Parse("pnpm-lock.yaml", content)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// left-pad keeps runtime scope; the block without name and version is skipped.
+	// Blocks without name and version and local file: or link: blocks are skipped.
 	want := []core.Dependency{
 		{Name: "left-pad", Version: "1.3.0", Scope: core.Runtime, Integrity: "sha512-left"},
 		{Name: "repo", Version: "1.0.0", Scope: core.Development, RegistryURL: "https://codeload.github.com/user/repo/tar.gz/0123456789abcdef"},
+		{Name: "@scope/peer", Version: "1.0.0", Scope: core.Runtime, RegistryURL: "https://codeload.github.com/user/peer/tar.gz/abc"},
+		{Name: "legacy", Version: "2.0.0", Scope: core.Runtime, RegistryURL: "https://codeload.github.com/user/legacy/tar.gz/abc"},
 	}
 	if !reflect.DeepEqual(res.Dependencies, want) {
 		t.Errorf("dependencies = %+v", res.Dependencies)
