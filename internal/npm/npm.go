@@ -203,26 +203,46 @@ func collectNpmDeclarations(
 			continue
 		}
 		realName, realVersion := parseNpmAlias(name, version)
+		ecosystem := ""
+		if jsrName, jsrVersion, ok := parseJSRDependency(name, version); ok {
+			realName, realVersion, ecosystem = jsrName, jsrVersion, "deno"
+		}
 		source := npmDependencySource(version)
 		noPURL := source.Kind != ""
 		*dependencies = append(*dependencies, core.Dependency{
-			Name:    realName,
-			Version: realVersion,
-			Scope:   scope,
-			Direct:  true,
-			NoPURL:  noPURL,
-			Source:  source,
+			Name:      realName,
+			Version:   realVersion,
+			Scope:     scope,
+			Direct:    true,
+			NoPURL:    noPURL,
+			Source:    source,
+			Ecosystem: ecosystem,
 		})
 		*declarations = append(*declarations, core.Declaration{
-			Name:     realName,
-			Version:  realVersion,
-			Scope:    scope,
-			Direct:   true,
-			NoPURL:   noPURL,
-			Location: location + "/" + url.PathEscape(name),
-			Source:   source,
+			Name:      realName,
+			Version:   realVersion,
+			Scope:     scope,
+			Direct:    true,
+			NoPURL:    noPURL,
+			Location:  location + "/" + url.PathEscape(name),
+			Source:    source,
+			Ecosystem: ecosystem,
 		})
 	}
+}
+
+// parseJSRDependency reads a "jsr:<range>" or "jsr:@scope/name@<range>" spec,
+// which pnpm installs from JSR. The package gets the identity deno.json gives it.
+func parseJSRDependency(name, spec string) (string, string, bool) {
+	rest, ok := strings.CutPrefix(spec, "jsr:")
+	if !ok {
+		return "", "", false
+	}
+	if strings.HasPrefix(rest, "@") {
+		jsrName, jsrVersion := parseJSRSpec(rest)
+		return jsrName, jsrVersion, true
+	}
+	return name, rest, true
 }
 
 // npmDependencySource classifies a dependency spec whose source is outside the npm registry.
