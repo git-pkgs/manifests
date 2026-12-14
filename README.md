@@ -598,7 +598,9 @@ source kind. `git+`, `git://` and `git@` URLs use the `git` kind, as do
 `#` in `Ref`. Tarball URLs use the `url` kind. `file:`, `link:` and `portal:`
 specs and relative, absolute or `~/` paths use the `path` kind, and so do
 `workspace:` specs, which link a package from the same workspace. Registry
-ranges, dist-tags, `npm:` aliases and `catalog:` specs keep their npm PURL.
+ranges, dist-tags, `npm:` aliases and `catalog:` specs keep their npm PURL. `jsr:`
+specs, which pnpm installs from JSR, get the same name, version and `deno` PURL
+as the matching `deno.json` import.
 
 In `renv.lock`, packages installed from a repository use the `registry` source
 kind with the recorded repository name. CRAN packages keep a `cran` PURL, as
