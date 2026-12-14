@@ -95,7 +95,9 @@ Julia package URLs include the package UUID from `Project.toml` or
 `Manifest.toml`. A project dependency has a versionless PURL, while a
 lockfile dependency includes its resolved version when available. Entries
 without a UUID, including dependencies from legacy `REQUIRE` files, have
-an empty PURL.
+an empty PURL. `Manifest.toml` is read in both formats: `[[deps.Name]]`
+tables (Julia 1.7 and later) and top-level `[[Name]]` tables (Julia 1.6
+and earlier).
 
 ### Buf output
 
