@@ -112,6 +112,11 @@ packages:
     name: lodash
     version: 4.17.20
 
+  file:foo@1.0.0.tgz:
+    resolution: {integrity: sha512-local, tarball: file:foo@1.0.0.tgz}
+    name: foo
+    version: 1.0.0
+
   link:packages/bar:
     name: bar
     version: 0.0.0

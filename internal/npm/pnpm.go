@@ -207,11 +207,11 @@ func (p *pnpmLockParser) Parse(filename string, content []byte) (*core.Result, e
 		if key, ok := extractPnpmPackageKey(line, indent); ok {
 			deps = buildDependency(deps, state)
 			switch {
-			case !isPnpmHostedKey(key):
-				state = pnpmPackageState{key: key}
 			case isPnpmLocalKey(key):
 				// Local packages are not reported.
 				state = pnpmPackageState{}
+			case !isPnpmHostedKey(key):
+				state = pnpmPackageState{key: key}
 			default:
 				// A host-prefixed key such as github.com/user/repo/sha takes its name and version from fields.
 				state = pnpmPackageState{key: key, hosted: true}
