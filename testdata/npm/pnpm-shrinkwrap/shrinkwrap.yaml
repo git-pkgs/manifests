@@ -1,0 +1,89 @@
+dependencies:
+  '@babel/core': 7.17.8
+  acorn-jsx: /acorn-jsx/5.1.0/acorn@6.3.0
+  express: 4.16.4
+  node-resolve: github.com/zkochan/node-resolve/75108bc1d196f0cf770c3c7777f349cc4c3373b2
+devDependencies:
+  eslint-config-standard-jsx: /eslint-config-standard-jsx/6.0.2/e60ea4cf0c907bef2e3b23660a172e14
+optionalDependencies:
+  fsevents: 1.2.4
+packages:
+  /@babel/core/7.17.8:
+    dependencies:
+      '@babel/helper-compilation-targets': /@babel/helper-compilation-targets/7.17.7/@babel!core@7.17.8
+    dev: false
+    engines:
+      node: '>=6.9.0'
+    resolution:
+      integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==
+  /@babel/helper-compilation-targets/7.17.7/@babel!core@7.17.8:
+    dependencies:
+      '@babel/core': 7.17.8
+    dev: false
+    id: registry.npmjs.org/@babel/helper-compilation-targets/7.17.7
+    peerDependencies:
+      '@babel/core': ^7.0.0
+    resolution:
+      integrity: sha512-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB==
+  /acorn-jsx/5.1.0/acorn@6.3.0:
+    dependencies:
+      acorn: 6.3.0
+    dev: false
+    id: registry.npmjs.org/acorn-jsx/5.1.0
+    peerDependencies:
+      acorn: ^6.0.0 || ^7.0.0
+    resolution:
+      integrity: sha512-CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC==
+  /acorn/6.3.0:
+    dev: false
+    engines:
+      node: '>=0.4.0'
+    hasBin: true
+    resolution:
+      integrity: sha1-DDDDDDDDDDDDDDDDDDDDDDDDDDD=
+  /eslint-config-standard-jsx/6.0.2/e60ea4cf0c907bef2e3b23660a172e14:
+    dev: true
+    id: registry.npmjs.org/eslint-config-standard-jsx/6.0.2
+    peerDependencies:
+      eslint: '>=5.0.0'
+      eslint-plugin-react: '>=7.11.1'
+    resolution:
+      integrity: sha512-EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE==
+  /express/4.16.4:
+    dependencies:
+      accepts: 1.3.5
+    dev: false
+    engines:
+      node: '>= 0.10.0'
+    resolution:
+      integrity: sha512-FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF==
+  /accepts/1.3.5:
+    dev: false
+    resolution: {integrity: sha1-GGGGGGGGGGGGGGGGGGGGGGGGGGG=}
+  /fsevents/1.2.4:
+    dev: false
+    optional: true
+    os:
+      - darwin
+    resolution:
+      integrity: sha512-HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH==
+  /internal-pkg/1.0.0:
+    dev: false
+    resolution:
+      tarball: 'https://npm.example.com/internal-pkg/-/internal-pkg-1.0.0.tgz'
+  github.com/zkochan/node-resolve/75108bc1d196f0cf770c3c7777f349cc4c3373b2:
+    dev: false
+    name: resolve
+    resolution:
+      tarball: 'https://codeload.github.com/zkochan/node-resolve/tar.gz/75108bc1d196f0cf770c3c7777f349cc4c3373b2'
+    version: 1.8.1
+registry: 'https://registry.npmjs.org/'
+shrinkwrapMinorVersion: 9
+shrinkwrapVersion: 3
+specifiers:
+  '@babel/core': ^7.17.8
+  acorn-jsx: ^5.1.0
+  eslint-config-standard-jsx: ^6.0.2
+  express: ^4.16.4
+  fsevents: ^1.2.4
+  node-resolve: github:zkochan/node-resolve

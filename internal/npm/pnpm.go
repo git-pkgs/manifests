@@ -6,11 +6,12 @@ import (
 )
 
 func init() {
-	core.Register("npm", core.Lockfile, &pnpmLockParser{}, core.ExactMatch("pnpm-lock.yaml"))
+	// shrinkwrap.yaml is the pnpm 1 and 2 name for the same lockfile.
+	core.Register("npm", core.Lockfile, &pnpmLockParser{}, core.ExactMatch("pnpm-lock.yaml", "shrinkwrap.yaml"))
 }
 
 // extractPnpmPackageKey extracts package key from "  /name/ver:" or "  '@scope/name@ver':" lines
-// indented by exactly indent spaces.
+// indented by exactly indent spaces. Host-prefixed and local keys are returned too.
 func extractPnpmPackageKey(line string, indent int) (string, bool) {
 	// Must start with exactly indent spaces so nested keys (peerDependenciesMeta etc) are skipped
 	if indent == 0 || len(line) < indent+2 || core.LeadingSpaces(line) != indent {
@@ -25,12 +26,25 @@ func extractPnpmPackageKey(line string, indent int) (string, bool) {
 	if len(key) >= 2 && (key[0] == '\'' || key[0] == '"') {
 		key = key[1 : len(key)-1]
 	}
-	// v5 format starts with /, scoped v6+ starts with @,
-	// non-scoped v6+ (e.g. "acorn@5.7.4") must contain @ as version separator
-	if len(key) == 0 || (key[0] != '/' && key[0] != '@' && !strings.Contains(key, "@")) {
+	if len(key) == 0 {
 		return "", false
 	}
 	return key, true
+}
+
+// isPnpmHostedKey reports whether key is host-prefixed like github.com/user/repo/sha rather than name@version.
+func isPnpmHostedKey(key string) bool {
+	if key[0] == '/' || key[0] == '@' {
+		return false
+	}
+	atIdx := strings.IndexByte(key, '@')
+	slashIdx := strings.IndexByte(key, '/')
+	return atIdx < 0 || (slashIdx >= 0 && slashIdx < atIdx)
+}
+
+// isPnpmLocalKey reports whether key points at a local tarball or directory.
+func isPnpmLocalKey(key string) bool {
+	return strings.HasPrefix(key, "file:") || strings.HasPrefix(key, "link:")
 }
 
 // extractPnpmIntegrity extracts sha hash from "integrity: shaXXX" pattern
@@ -54,6 +68,10 @@ func extractPnpmTarball(line string) (string, bool) {
 	// Check for "tarball:" pattern (v6+ format)
 	if idx := strings.Index(line, "tarball:"); idx >= 0 {
 		rest := strings.TrimSpace(line[idx+8:])
+		// An inline resolution such as {tarball: https://...} ends at its brace.
+		if end := strings.IndexAny(rest, ",}"); end >= 0 {
+			rest = strings.TrimSpace(rest[:end])
+		}
 		// Remove surrounding quotes if present
 		if len(rest) >= 2 && (rest[0] == '\'' || rest[0] == '"') {
 			rest = rest[1 : len(rest)-1]
@@ -65,7 +83,7 @@ func extractPnpmTarball(line string) (string, bool) {
 	return "", false
 }
 
-// pnpmLockParser parses pnpm-lock.yaml files using regex for speed.
+// pnpmLockParser parses pnpm-lock.yaml and legacy shrinkwrap.yaml files using regex for speed.
 type pnpmLockParser struct{}
 
 // pnpmPackageState tracks the current package being parsed within the packages section.
@@ -74,6 +92,11 @@ type pnpmPackageState struct {
 	integrity string
 	tarball   string
 	dev       bool
+	// hosted marks a key such as github.com/user/repo/sha, named by its name and version fields.
+	hosted      bool
+	name        string
+	version     string
+	fieldIndent int
 }
 
 // buildDependency converts the current package state into a Dependency and appends it to deps.
@@ -82,7 +105,10 @@ func buildDependency(deps []core.Dependency, state pnpmPackageState) []core.Depe
 	if state.key == "" {
 		return deps
 	}
-	name, version := parsePnpmPackageKey(state.key)
+	name, version := state.name, state.version
+	if !state.hosted {
+		name, version = parsePnpmPackageKey(state.key)
+	}
 	if name == "" {
 		return deps
 	}
@@ -110,6 +136,28 @@ func updatePackageState(state *pnpmPackageState, line string) {
 	}
 	if strings.Contains(line, "dev: true") {
 		state.dev = true
+	}
+}
+
+// updateHostedPackageFields reads the name and version fields of a host-prefixed package.
+func updateHostedPackageFields(state *pnpmPackageState, line string, indent int) {
+	spaces := core.LeadingSpaces(line)
+	if state.fieldIndent == 0 && spaces > indent && strings.TrimSpace(line) != "" {
+		state.fieldIndent = spaces
+	}
+	if spaces != state.fieldIndent {
+		return
+	}
+	field, value, ok := strings.Cut(strings.TrimSpace(line), ":")
+	if !ok {
+		return
+	}
+	value = strings.Trim(strings.TrimSpace(value), `'"`)
+	switch field {
+	case "name":
+		state.name = value
+	case "version":
+		state.version = value
 	}
 }
 
@@ -158,8 +206,20 @@ func (p *pnpmLockParser) Parse(filename string, content []byte) (*core.Result, e
 		// Package key line
 		if key, ok := extractPnpmPackageKey(line, indent); ok {
 			deps = buildDependency(deps, state)
-			state = pnpmPackageState{key: key}
+			switch {
+			case isPnpmLocalKey(key):
+				// Local packages are not reported.
+				state = pnpmPackageState{}
+			case !isPnpmHostedKey(key):
+				state = pnpmPackageState{key: key}
+			default:
+				// A host-prefixed key such as github.com/user/repo/sha takes its name and version from fields.
+				state = pnpmPackageState{key: key, hosted: true}
+			}
 			return true
+		}
+		if state.hosted {
+			updateHostedPackageFields(&state, line, indent)
 		}
 
 		// Collect metadata within a package block
@@ -178,6 +238,10 @@ func (p *pnpmLockParser) Parse(filename string, content []byte) (*core.Result, e
 // parsePnpmPackageKey parses a pnpm package key like "/@scope/name/1.0.0" or "@scope/name@1.0.0"
 func parsePnpmPackageKey(key string) (name, version string) {
 	key = strings.TrimPrefix(key, "/")
+	// v6+ peer suffixes such as (react@18.2.0) follow the version.
+	if parenIdx := strings.IndexByte(key, '('); parenIdx >= 0 {
+		key = key[:parenIdx]
+	}
 
 	// Format varies by lockfile version:
 	// v5: /@scope/name/1.0.0 or /name/1.0.0
@@ -189,47 +253,35 @@ func parsePnpmPackageKey(key string) (name, version string) {
 		rest := key[1:] // skip first @
 		if slashIdx := strings.Index(rest, "/"); slashIdx > 0 {
 			afterScope := rest[slashIdx+1:]
-			// Check if this is v5 style (@scope/name/version)
-			if nextSlash := strings.Index(afterScope, "/"); nextSlash > 0 {
-				name = "@" + rest[:slashIdx+1+nextSlash]
-				version = afterScope[nextSlash+1:]
-				// Remove any suffixes like (react@18.2.0)
-				if parenIdx := strings.Index(version, "("); parenIdx > 0 {
-					version = version[:parenIdx]
-				}
-				return name, version
-			}
-			// Check for v6+ style (@scope/name@version)
-			if atIdx := strings.Index(afterScope, "@"); atIdx > 0 {
-				name = "@" + rest[:slashIdx+1+atIdx]
-				version = afterScope[atIdx+1:]
-				if parenIdx := strings.Index(version, "("); parenIdx > 0 {
-					version = version[:parenIdx]
-				}
-				return name, version
+			if name, version, ok := splitPnpmNameVersion(afterScope); ok {
+				return "@" + rest[:slashIdx+1] + name, version
 			}
 		}
-	} else {
-		// Non-scoped package
-		// v5 style: name/version
-		if slashIdx := strings.Index(key, "/"); slashIdx > 0 {
-			name = key[:slashIdx]
-			version = key[slashIdx+1:]
-			if parenIdx := strings.Index(version, "("); parenIdx > 0 {
-				version = version[:parenIdx]
-			}
-			return name, version
-		}
-		// v6+ style: name@version
-		if atIdx := strings.LastIndex(key, "@"); atIdx > 0 {
-			name = key[:atIdx]
-			version = key[atIdx+1:]
-			if parenIdx := strings.Index(version, "("); parenIdx > 0 {
-				version = version[:parenIdx]
-			}
-			return name, version
-		}
+	} else if name, version, ok := splitPnpmNameVersion(key); ok {
+		return name, version
 	}
 
 	return "", ""
+}
+
+// splitPnpmNameVersion splits name@version (v6+) or name/version (v5), whichever separator comes first.
+func splitPnpmNameVersion(key string) (name, version string, ok bool) {
+	atIdx := strings.IndexByte(key, '@')
+	slashIdx := strings.IndexByte(key, '/')
+	// A v6+ version may be a URL or path that contains /.
+	if atIdx > 0 && (slashIdx < 0 || atIdx < slashIdx) {
+		return key[:atIdx], key[atIdx+1:], true
+	}
+	if slashIdx > 0 {
+		return key[:slashIdx], trimPnpmPeerSuffix(key[slashIdx+1:]), true
+	}
+	return "", "", false
+}
+
+// trimPnpmPeerSuffix drops the peer suffix of v5 keys (1.0.0_peer@1) and shrinkwrap keys (1.0.0/peer@1).
+func trimPnpmPeerSuffix(version string) string {
+	if idx := strings.IndexAny(version, "_/"); idx > 0 {
+		return version[:idx]
+	}
+	return version
 }
