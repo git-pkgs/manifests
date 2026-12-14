@@ -905,6 +905,18 @@ path = "../LocalPkg"
 			"LocalPkg": "",
 			"JSON":     "pkg:julia/JSON@38ac246bf4a68277c998730d815d58b204a5a725?uuid=682c06a0-de6a-54ab-a142-c8b1cf79cde6",
 		}},
+		{"Manifest.toml", `[[HTTP]]
+uuid = "cd3eb016-35fb-5094-929b-558a96fad6f3"
+version = "0.9.1"
+[HTTP.deps]
+JSON = "682c06a0-de6a-54ab-a142-c8b1cf79cde6"
+[[JSON]]
+uuid = "682c06a0-de6a-54ab-a142-c8b1cf79cde6"
+version = "0.21.1"
+`, map[string]string{
+			"HTTP": "pkg:julia/HTTP@0.9.1?uuid=" + uuid,
+			"JSON": "pkg:julia/JSON@0.21.1?uuid=682c06a0-de6a-54ab-a142-c8b1cf79cde6",
+		}},
 		{"REQUIRE", "HTTP 1.0\n", map[string]string{"HTTP": ""}},
 	}
 	for _, tt := range tests {

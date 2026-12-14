@@ -14,7 +14,11 @@ func init() {
 	core.Register("julia", core.Manifest, &juliaRequireParser{}, core.ExactMatch("REQUIRE"))
 }
 
-const juliaDepPrefix = "[[deps."
+const (
+	juliaDepPrefix = "[[deps."
+	// Manifests written by Julia 1.6 and earlier have no deps table.
+	juliaV1DepPrefix = "[["
+)
 
 func packageURL(name, version, uuid string) string {
 	if uuid == "" {
@@ -23,16 +27,21 @@ func packageURL(name, version, uuid string) string {
 	return purl.New("julia", "", name, version, map[string]string{"uuid": uuid}).String()
 }
 
-// extractJuliaDepName extracts name from [[deps.Name]]
+// extractJuliaDepName extracts name from [[deps.Name]], or from [[Name]] in
+// the format Julia 1.6 and earlier wrote.
 func extractJuliaDepName(line string) (string, bool) {
-	if !strings.HasPrefix(line, juliaDepPrefix) {
-		return "", false
+	prefix := juliaDepPrefix
+	if !strings.HasPrefix(line, prefix) {
+		prefix = juliaV1DepPrefix
+		if !strings.HasPrefix(line, prefix) {
+			return "", false
+		}
 	}
 	end := strings.IndexByte(line, ']')
-	if end < len(juliaDepPrefix) {
+	if end < len(prefix) {
 		return "", false
 	}
-	return line[len(juliaDepPrefix):end], true
+	return line[len(prefix):end], true
 }
 
 // UUIDs, versions and tree hashes in Pkg manifests are quoted scalars.

@@ -98,6 +98,37 @@ func TestJuliaManifest(t *testing.T) {
 	}
 }
 
+// Julia 1.6 and earlier write each package as a top-level [[Name]] table,
+// without the deps table and manifest_format key that 1.7 added.
+func TestJuliaManifestFormat1(t *testing.T) {
+	content, err := os.ReadFile("../../testdata/julia/manifest-format-1/Manifest.toml")
+	if err != nil {
+		t.Fatalf("failed to read fixture: %v", err)
+	}
+
+	parser := &juliaManifestParser{}
+	res, err := parser.Parse("Manifest.toml", content)
+	if err != nil {
+		t.Fatalf("Parse failed: %v", err)
+	}
+
+	want := map[string]string{
+		"Dates":   "pkg:julia/Dates?uuid=ade2ca70-3891-5945-98fb-dc099432e06a",
+		"HTTP":    "pkg:julia/HTTP@0.9.1?uuid=cd3eb016-35fb-5094-929b-558a96fad6f3",
+		"JSON":    "pkg:julia/JSON@0.21.1?uuid=682c06a0-de6a-54ab-a142-c8b1cf79cde6",
+		"Printf":  "pkg:julia/Printf?uuid=de0858da-6303-5e67-8744-51eddeeeb8d7",
+		"Unicode": "pkg:julia/Unicode?uuid=4ec0a83e-493e-50e2-b9ac-8f72acf5a8f5",
+	}
+	if len(res.Dependencies) != len(want) {
+		t.Fatalf("expected %d dependencies, got %d", len(want), len(res.Dependencies))
+	}
+	for _, dep := range res.Dependencies {
+		if dep.PURL != want[dep.Name] {
+			t.Errorf("%s: PURL %q, want %q", dep.Name, dep.PURL, want[dep.Name])
+		}
+	}
+}
+
 func TestJuliaRequire(t *testing.T) {
 	content, err := os.ReadFile("../../testdata/julia/REQUIRE")
 	if err != nil {
