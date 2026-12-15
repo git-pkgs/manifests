@@ -2,9 +2,7 @@ package manifests
 
 import "testing"
 
-// pnpm 10.9+ writes "jsr:<range>" (or "jsr:@scope/name@<range>" for an alias)
-// into package.json and installs the package from JSR, so the entry should get
-// the identity the same package gets in deno.json.
+// pnpm 10.9+ installs "jsr:" specs from JSR.
 func TestPackageJSONJSRSpecs(t *testing.T) {
 	deno, err := Parse("deno.json", []byte(`{"imports":{"@luca/cases":"jsr:@luca/cases@^1.0.1"}}`))
 	if err != nil || len(deno.Dependencies) != 1 {
