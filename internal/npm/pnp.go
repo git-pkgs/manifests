@@ -194,13 +194,13 @@ func decodePnpDependency(dep [2]json.RawMessage) (string, string, bool) {
 	}
 	var reference string
 	if err := json.Unmarshal(dep[1], &reference); err == nil {
-		return name, reference, true
+		// An unmet peer dependency is null, which decodes to "" without an error.
+		return name, reference, reference != ""
 	}
 	var alias [2]string
 	if err := json.Unmarshal(dep[1], &alias); err == nil && alias[0] != "" {
 		return alias[0], alias[1], true
 	}
-	// A null reference is an unmet peer dependency.
 	return "", "", false
 }
 
