@@ -473,6 +473,22 @@ func extractGemspecAttr(line, attr string) (string, bool) {
 	return rest[1 : end+1], true
 }
 
+// Ruby version constraints can be a list, an array or Gem::Requirement.new arguments.
+var rubyVersionAssignment = regexp.MustCompile(`^\s*\w+\.required_ruby_version\s*=\s*([^#;]*)`)
+var rubyVersionLiteral = regexp.MustCompile(`"[^"]*"|'[^']*'`)
+
+func gemspecRubyVersion(line string) (string, bool) {
+	match := rubyVersionAssignment.FindStringSubmatch(line)
+	if match == nil {
+		return "", false
+	}
+	values := rubyVersionLiteral.FindAllString(match[1], -1)
+	for i, value := range values {
+		values[i] = value[1 : len(value)-1]
+	}
+	return strings.Join(values, ", "), len(values) > 0
+}
+
 // extractGemspecDep extracts dependency from add_dependency or add_development_dependency line
 func extractGemspecDep(line string) (name, version string, isDev bool, ok bool) {
 	// Look for .add_dependency, .add_runtime_dependency, or .add_development_dependency
@@ -536,8 +552,8 @@ func (p *gemspecParser) Parse(filename string, content []byte) (*core.Result, er
 	var requirements []core.Requirement
 	var selfName, selfVersion string
 	core.ForEachLine(text, func(line string) bool {
-		if v, ok := extractGemspecAttr(line, "required_ruby_version"); ok && !strings.HasPrefix(strings.TrimSpace(line), "#") {
-			requirements = append(requirements, core.Requirement{Kind: "runtime", Name: "ruby", Constraint: v})
+		if v, ok := gemspecRubyVersion(line); ok {
+			requirements = append(requirements, core.Requirement{Kind: core.RequirementRuntime, Name: "ruby", Constraint: v})
 		}
 		if selfName == "" {
 			if v, ok := extractGemspecAttr(line, "name"); ok {

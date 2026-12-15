@@ -353,11 +353,11 @@ func Parse(filename string, content []byte) (*ParseResult, error)
 
 `ParseResult.Requirements` contains declared constraints, separate from dependencies.
 Each `Requirement` has a `Kind` (runtime, toolchain, package-manager or edition), a
-`Name` and a verbatim `Constraint`. An explicitly empty constraint has an entry,
+`Name` and a `Constraint`. Multiple Ruby constraints are joined with `, `. An explicitly empty constraint has an entry,
 while a missing declaration has none.
 
 The parsers read npm `engines` and `packageManager`, Go `go` and `toolchain`,
-Python `requires-python` and `python_requires`, Cargo `rust-version` and `edition`,
+Python `requires-python` and `python_requires`, Cargo `rust-version` (runtime) and `edition`,
 and Ruby `required_ruby_version`. For example, `pnpm@9.1.0` gives name `pnpm`
 and constraint `9.1.0`. Go toolchain values keep their `go` prefix.
 
@@ -751,6 +751,7 @@ type ParseResult struct {
     Version      string       // the package's own version, when declared
     Licenses     []string     // raw declared license values
     LicenseFile  string       // manifest-relative path to a declared license file
+    Requirements []Requirement // declared package constraints
     Digest       string       // file-level verification value, when present
     Dependencies []Dependency
     Declarations []Declaration

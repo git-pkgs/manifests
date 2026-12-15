@@ -447,7 +447,7 @@ func (p *pyprojectParser) Parse(filename string, content []byte) (*core.Result, 
 
 	var requirements []core.Requirement
 	if v, ok := pyproject.Project.RequiresPython.(string); ok {
-		requirements = []core.Requirement{{Kind: "runtime", Name: "python", Constraint: v}}
+		requirements = []core.Requirement{{Kind: core.RequirementRuntime, Name: "python", Constraint: v}}
 	}
 	return &core.Result{
 		Requirements: requirements,
@@ -922,7 +922,7 @@ func (p *setupCfgParser) Parse(_ string, content []byte) (*core.Result, error) {
 
 	var requirements []core.Requirement
 	if v, ok := options["python_requires"]; ok {
-		requirements = []core.Requirement{{Kind: "runtime", Name: "python", Constraint: v}}
+		requirements = []core.Requirement{{Kind: core.RequirementRuntime, Name: "python", Constraint: v}}
 	}
 	return &core.Result{
 		Requirements: requirements,

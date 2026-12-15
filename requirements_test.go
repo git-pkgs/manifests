@@ -24,11 +24,16 @@ func TestDeclaredRequirements(t *testing.T) {
 		{"pyproject.toml", "[project]\nrequires-python = '>=3.9, <4'", []Requirement{{Kind: "runtime", Name: "python", Constraint: ">=3.9, <4"}}},
 		{"setup.cfg", "[options]\npython_requires = >=3.11", []Requirement{{Kind: "runtime", Name: "python", Constraint: ">=3.11"}}},
 		{"Cargo.toml", "[package]\nrust-version='1.70'\nedition='2021'", []Requirement{
-			{Kind: "toolchain", Name: "rust", Constraint: "1.70"},
+			{Kind: "runtime", Name: "rust", Constraint: "1.70"},
 			{Kind: "edition", Name: "rust", Constraint: "2021"},
 		}},
 		{"Cargo.toml", "[package]\nedition.workspace=true", nil},
 		{"app.gemspec", "# s.required_ruby_version = 'bad'\ns.required_ruby_version = '>= 3.1'", []Requirement{{Kind: "runtime", Name: "ruby", Constraint: ">= 3.1"}}},
+		{"package.json", `{"packageManager":""}`, nil},
+		{"package.json", `{"packageManager":"@9"}`, nil},
+		{"app.gemspec", `s.required_ruby_version = ">= 2.7", "< 4"`, []Requirement{{Kind: "runtime", Name: "ruby", Constraint: ">= 2.7, < 4"}}},
+		{"app.gemspec", `s.required_ruby_version = ['>= 2.7', '< 4']`, []Requirement{{Kind: "runtime", Name: "ruby", Constraint: ">= 2.7, < 4"}}},
+		{"app.gemspec", `s.required_ruby_version = Gem::Requirement.new(">= 2.7")`, []Requirement{{Kind: "runtime", Name: "ruby", Constraint: ">= 2.7"}}},
 		{"composer.json", `{"require":{"php":">=8"}}`, nil},
 	} {
 		t.Run(tc.file, func(t *testing.T) {

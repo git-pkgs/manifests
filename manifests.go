@@ -93,6 +93,16 @@ const (
 	SourceURL      SourceKind = core.SourceURL
 )
 
+// RequirementKind identifies the role of a declared constraint.
+type RequirementKind = core.RequirementKind
+
+const (
+	RequirementRuntime        = core.RequirementRuntime
+	RequirementToolchain      = core.RequirementToolchain
+	RequirementPackageManager = core.RequirementPackageManager
+	RequirementEdition        = core.RequirementEdition
+)
+
 // Requirement is a declared runtime, toolchain, package manager, or language edition constraint.
 type Requirement = core.Requirement
 
@@ -113,11 +123,11 @@ type ParseResult struct {
 	// written in the manifest. Empty when the format has no license field
 	// or none is set. Scalar formats produce a single-element slice.
 	Licenses []string
-	// Requirements lists declared constraints in source form, including explicit empty strings.
-	Requirements []Requirement
 	// LicenseFile is a manifest-relative path to a license file when the
 	// format declares one instead of, or as well as, an expression.
 	LicenseFile string
+	// Requirements lists declared constraints in source form, including explicit empty strings.
+	Requirements []Requirement
 	// Digest is a file-level verification value whose meaning is defined by
 	// the manifest format. It does not apply to individual dependencies.
 	Digest       string

@@ -104,10 +104,10 @@ func (p *cargoTomlParser) Parse(filename string, content []byte) (*core.Result, 
 	}
 	var requirements []core.Requirement
 	if v, ok := cargo.Package.RustVersion.(string); ok {
-		requirements = append(requirements, core.Requirement{Kind: "toolchain", Name: "rust", Constraint: v})
+		requirements = append(requirements, core.Requirement{Kind: core.RequirementRuntime, Name: "rust", Constraint: v})
 	}
 	if v, ok := cargo.Package.Edition.(string); ok {
-		requirements = append(requirements, core.Requirement{Kind: "edition", Name: "rust", Constraint: v})
+		requirements = append(requirements, core.Requirement{Kind: core.RequirementEdition, Name: "rust", Constraint: v})
 	}
 	return &core.Result{
 		Requirements: requirements,

@@ -149,16 +149,18 @@ func (pkg packageJSON) requirements() []core.Requirement {
 		if !ok {
 			continue
 		}
-		kind := "runtime"
+		kind := core.RequirementRuntime
 		switch name {
 		case "npm", "pnpm", "yarn":
-			kind = "package-manager"
+			kind = core.RequirementPackageManager
 		}
 		out = append(out, core.Requirement{Kind: kind, Name: name, Constraint: constraint})
 	}
 	if spec, ok := pkg.PackageManager.(string); ok {
 		name, version, _ := strings.Cut(spec, "@")
-		out = append(out, core.Requirement{Kind: "package-manager", Name: name, Constraint: version})
+		if name != "" {
+			out = append(out, core.Requirement{Kind: core.RequirementPackageManager, Name: name, Constraint: version})
+		}
 	}
 	return out
 }

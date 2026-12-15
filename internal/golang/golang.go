@@ -54,9 +54,9 @@ func (p *goModParser) Parse(filename string, content []byte) (*core.Result, erro
 
 	var requirements []core.Requirement
 	for _, verb := range []string{"go", "toolchain"} {
-		kind := "runtime"
+		kind := core.RequirementRuntime
 		if verb == "toolchain" {
-			kind = "toolchain"
+			kind = core.RequirementToolchain
 		}
 		for _, d := range goModDirectives(text, verb) {
 			if len(d.tokens) == 1 {
