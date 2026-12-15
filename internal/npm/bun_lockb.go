@@ -16,7 +16,6 @@ func init() {
 	core.Register("npm", core.Lockfile, &bunLockbParser{}, core.ExactMatch("bun.lockb"))
 }
 
-// bunLockbParser reads the binary lockfile Bun wrote before bun.lock.
 type bunLockbParser struct{}
 
 const (
@@ -61,7 +60,6 @@ func (p *bunLockbParser) Parse(filename string, content []byte) (*core.Result, e
 	return &core.Result{Dependencies: lockfile.packageDependencies()}, nil
 }
 
-// bunLockb holds the parts of a bun.lockb needed to list packages.
 type bunLockb struct {
 	packages     []bunLockbPackage
 	resolutions  []byte
@@ -69,7 +67,6 @@ type bunLockb struct {
 	strings      []byte
 }
 
-// bunLockbPackage is one row of the package table.
 type bunLockbPackage struct {
 	name, resolution, dependencies, resolutions, meta []byte
 }
@@ -156,10 +153,17 @@ func readBunLockb(content []byte) (*bunLockb, error) {
 		r.pos = int(next)
 	}
 	lockfile.resolutions, lockfile.dependencies, lockfile.strings = buffers[2], buffers[3], buffers[5]
+	// Bun gives each package its own slice of the dependencies buffer, so the lengths fit in it.
+	total := uint64(0)
+	for _, pkg := range lockfile.packages {
+		total += uint64(binary.LittleEndian.Uint32(pkg.dependencies[4:8]))
+	}
+	if total > uint64(len(lockfile.dependencies)/bunDependencySize) {
+		return nil, errors.New("bun.lockb dependency ranges overlap")
+	}
 	return lockfile, nil
 }
 
-// readPackages reads the package table and returns the offset where it ends.
 func (l *bunLockb) readPackages(r *bunLockbReader) (uint64, error) {
 	count, err := r.u64()
 	if err != nil {
@@ -224,13 +228,11 @@ func (l *bunLockb) str(s []byte) string {
 	return string(l.strings[off : off+length])
 }
 
-// bunEdge is a dependency of a package and the package it resolved to.
 type bunEdge struct {
 	behavior byte
 	target   uint32
 }
 
-// edges returns the dependencies of package id with their resolved package ids.
 func (l *bunLockb) edges(id int) []bunEdge {
 	pkg := l.packages[id]
 	off := binary.LittleEndian.Uint32(pkg.dependencies[0:4])
@@ -252,7 +254,6 @@ func (l *bunLockb) edges(id int) []bunEdge {
 	return edges
 }
 
-// isBunRoot reports whether a package is the root or a workspace member.
 func isBunRoot(pkg bunLockbPackage) bool {
 	return pkg.resolution[0] == bunResolutionRoot || pkg.resolution[0] == bunResolutionWorkspace
 }
@@ -271,24 +272,23 @@ func (l *bunLockb) scopes() ([]core.Scope, []bool) {
 	}
 	for _, scope := range []core.Scope{core.Runtime, core.Optional, core.Development} {
 		var queue []int
+		visited := make([]bool, len(l.packages))
 		for id, pkg := range l.packages {
 			if isBunRoot(pkg) {
 				queue = append(queue, id)
+				visited[id] = true
 			}
 		}
-		visited := make([]bool, len(l.packages))
+		// Marking on enqueue keeps each package in the queue at most once per pass.
 		for len(queue) > 0 {
 			id := queue[0]
 			queue = queue[1:]
-			if visited[id] {
-				continue
-			}
-			visited[id] = true
 			if scopes[id] == "" {
 				scopes[id] = scope
 			}
 			for _, edge := range l.edges(id) {
-				if bunEdgeScopeAllowed(edge.behavior, scope) {
+				if !visited[edge.target] && bunEdgeScopeAllowed(edge.behavior, scope) {
+					visited[edge.target] = true
 					queue = append(queue, int(edge.target))
 				}
 			}
@@ -297,7 +297,6 @@ func (l *bunLockb) scopes() ([]core.Scope, []bool) {
 	return scopes, direct
 }
 
-// bunEdgeScopeAllowed reports whether an edge may be followed while assigning scope.
 func bunEdgeScopeAllowed(behavior byte, scope core.Scope) bool {
 	switch {
 	case behavior&bunBehaviorDev != 0:
@@ -326,7 +325,6 @@ func (l *bunLockb) packageDependencies() []core.Dependency {
 	return deps
 }
 
-// dependency builds a dependency from a package row, skipping the root, workspaces and local packages.
 func (l *bunLockb) dependency(pkg bunLockbPackage) (core.Dependency, bool) {
 	dep := core.Dependency{Name: l.str(pkg.name)}
 	value := pkg.resolution[8:]
@@ -374,7 +372,6 @@ func (l *bunLockb) bunVersion(v []byte) string {
 	return version
 }
 
-// bunIntegrity renders the stored digest as a Subresource Integrity string.
 func bunIntegrity(integrity []byte) string {
 	algorithms := map[byte]struct {
 		name string

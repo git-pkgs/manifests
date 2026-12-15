@@ -160,12 +160,18 @@ func TestBunLockbInvalid(t *testing.T) {
 	wrongFormat[len(bunLockbHeader)] = 1
 	wrongFields := append([]byte(nil), valid...)
 	wrongFields[len(bunLockbHeader)+4+40+16] = 9
+	// A second package reusing the root's dependency range.
+	overlap := &bunTestLockb{}
+	overlap.pkg("", bunResolutionRoot, nil, [2]uint32{2, 1}, [2]uint32{2, 1})
+	overlap.pkg("shared", bunResolutionNpm, make([]byte, 56))
+	copy(overlap.rows[1][80:96], overlap.rows[0][80:96])
 	for name, content := range map[string][]byte{
-		"text lockfile": []byte("{\n  \"lockfileVersion\": 1,\n}\n"),
-		"format 1":      wrongFormat,
-		"field count":   wrongFields,
-		"truncated":     valid[:len(valid)-20],
-		"header only":   []byte(bunLockbHeader),
+		"overlapping ranges": overlap.bytes(8),
+		"text lockfile":      []byte("{\n  \"lockfileVersion\": 1,\n}\n"),
+		"format 1":           wrongFormat,
+		"field count":        wrongFields,
+		"truncated":          valid[:len(valid)-20],
+		"header only":        []byte(bunLockbHeader),
 	} {
 		if _, err := (&bunLockbParser{}).Parse("bun.lockb", content); err == nil {
 			t.Errorf("%s: expected an error", name)
