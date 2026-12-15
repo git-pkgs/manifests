@@ -79,7 +79,7 @@ func main() {
 | nimble | *.nimble | |
 | nix | flake.nix | flake.lock, sources.json |
 | pre-commit | .pre-commit-config.yaml, prek.toml | |
-| npm | package.json | package-lock.json, npm-shrinkwrap.json, yarn.lock, .pnp.cjs, .pnp.js, .pnp.data.json, pnpm-lock.yaml, shrinkwrap.yaml, bun.lock, npm-ls.json |
+| npm | package.json | package-lock.json, npm-shrinkwrap.json, yarn.lock, .pnp.cjs, .pnp.js, .pnp.data.json, pnpm-lock.yaml, shrinkwrap.yaml, bun.lock, bun.lockb, npm-ls.json |
 | nuget | *.csproj, *.vbproj, *.fsproj, *.nuspec, packages.config, Directory.Packages.props, Project.json | packages.lock.json, paket.lock, project.assets.json, *.deps.json, Project.lock.json |
 | opam | opam, *.opam | |
 | pub | pubspec.yaml | pubspec.lock |
@@ -268,6 +268,7 @@ replacement can install a different source than the declared repository.
 | pnpm-lock.yaml | ✓ | ✓ | ✓ | |
 | shrinkwrap.yaml | ✓ | ✓ | ✓ | |
 | bun.lock | ✓ | ✓ | | |
+| bun.lockb | ✓ | ✓ | ✓ | ✓ |
 | npm-ls.json | ✓ | ✓ | ✓ | |
 | deno.lock | | ✓ | | |
 | .github/workflows/actions.lock | | ✓ | | ✓ |
@@ -333,6 +334,8 @@ replacement can install a different source than the declared repository.
 **pnpm shrinkwrap.yaml:** pnpm 1 and 2 wrote their lockfile as `shrinkwrap.yaml` (`shrinkwrapVersion: 3`), which is unrelated to npm's `npm-shrinkwrap.json`. It is read by the `pnpm-lock.yaml` parser. Its package keys can carry peer dependencies as an extra path segment, as in `/acorn-jsx/5.1.0/acorn@6.3.0`, which is dropped from `Version` like the `_peer` suffix of `pnpm-lock.yaml` v5 keys and the `(peer)` suffix of later ones. A git-hosted key such as `github.com/user/repo/<sha>`, in either file, is reported from its `name` and `version` fields with its tarball as the `RegistryURL`, including when the key carries a peer suffix. Local `file:` and `link:` keys are skipped.
 
 **Yarn Plug'n'Play:** `.pnp.cjs` (Yarn 3 and later), `.pnp.js` (Yarn 2) and `.pnp.data.json` (written when `pnpEnableInlining` is false) are read from their `packageRegistryData`. Each package is reported once, with `virtual:` peer dependency instances merged into the package they wrap and a `patch:` package reported at the version it patches. Packages a workspace depends on are `Direct`. Git packages carry a `git` `Source` with the commit as `Ref` and tarball URLs a `url` `Source`, both without a `Version`, since the file does not record one. Workspaces and local `link:`, `portal:`, `file:` and `exec:` packages are skipped. The file records no scope or integrity.
+
+**bun.lockb:** the binary lockfile Bun wrote before `bun.lock` is read directly, without running Bun. Only format 2 is accepted, which is the only one Bun 1.x reads. Registry packages carry their version, tarball URL and integrity. GitHub, Git and tarball URL packages carry a `Source` with the resolved commit or URL and no `Version`. Packages the root or a workspace depends on are `Direct`. Scope comes from the paths that reach a package from a workspace: `runtime` when one avoids dev and optional edges, `optional` when one avoids dev edges and `development` otherwise. The root, workspaces and local `file:` and `link:` packages are skipped.
 
 **Supplement files:** go.sum is parsed as a supplement rather than a lockfile. It provides integrity hashes that can be matched against go.mod dependencies by name and version, but it doesn't represent a standalone dependency tree.
 
