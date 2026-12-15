@@ -93,6 +93,9 @@ const (
 	SourceURL      SourceKind = core.SourceURL
 )
 
+// Requirement is a declared runtime, toolchain, package manager, or language edition constraint.
+type Requirement = core.Requirement
+
 // ParseResult contains the parsed dependencies from a manifest or lockfile.
 // Before v1, callers constructing values should use keyed fields so additive
 // metadata fields remain source-compatible.
@@ -110,6 +113,8 @@ type ParseResult struct {
 	// written in the manifest. Empty when the format has no license field
 	// or none is set. Scalar formats produce a single-element slice.
 	Licenses []string
+	// Requirements lists declared constraints in source form, including explicit empty strings.
+	Requirements []Requirement
 	// LicenseFile is a manifest-relative path to a license file when the
 	// format declares one instead of, or as well as, an expression.
 	LicenseFile string
@@ -212,6 +217,7 @@ func Parse(filename string, content []byte, opts ...Options) (*ParseResult, erro
 		Name:         res.Name,
 		Version:      res.Version,
 		Licenses:     res.Licenses,
+		Requirements: res.Requirements,
 		LicenseFile:  res.LicenseFile,
 		Digest:       res.Digest,
 		Dependencies: res.Dependencies,

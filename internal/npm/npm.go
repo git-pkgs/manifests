@@ -7,7 +7,9 @@ import (
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"iter"
+	"maps"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/git-pkgs/manifests/internal/core"
@@ -121,6 +123,8 @@ func npmRCValue(value string) string {
 type npmPackageJSONParser struct{}
 
 type packageJSON struct {
+	Engines              any             `json:"engines"`
+	PackageManager       any             `json:"packageManager"`
 	Name                 string          `json:"name"`
 	Version              string          `json:"version"`
 	License              any             `json:"license"`
@@ -135,6 +139,28 @@ type packageJSON struct {
 	Resolutions          json.RawMessage `json:"resolutions"`
 	Pnpm                 json.RawMessage `json:"pnpm"`
 	packageJSONMetadata
+}
+
+func (pkg packageJSON) requirements() []core.Requirement {
+	var out []core.Requirement
+	engines, _ := pkg.Engines.(map[string]any)
+	for _, name := range slices.Sorted(maps.Keys(engines)) {
+		constraint, ok := engines[name].(string)
+		if !ok {
+			continue
+		}
+		kind := "runtime"
+		switch name {
+		case "npm", "pnpm", "yarn":
+			kind = "package-manager"
+		}
+		out = append(out, core.Requirement{Kind: kind, Name: name, Constraint: constraint})
+	}
+	if spec, ok := pkg.PackageManager.(string); ok {
+		name, version, _ := strings.Cut(spec, "@")
+		out = append(out, core.Requirement{Kind: "package-manager", Name: name, Constraint: version})
+	}
+	return out
 }
 
 type publishConfig struct {
@@ -161,6 +187,7 @@ func (p *npmPackageJSONParser) Parse(filename string, content []byte) (*core.Res
 	return &core.Result{
 		Name:         pkg.Name,
 		Version:      pkg.Version,
+		Requirements: pkg.requirements(),
 		Licenses:     npmLicenses(pkg.License, pkg.Licenses),
 		Scripts:      core.StringScripts(pkg.Scripts),
 		Dependencies: deps,

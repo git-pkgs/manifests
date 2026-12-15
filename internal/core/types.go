@@ -199,6 +199,13 @@ type Declaration struct {
 	Requirement string `json:",omitempty"`
 }
 
+// Requirement describes a constraint declared by a package, independent of dependencies.
+type Requirement struct {
+	Kind       string // runtime, toolchain, package-manager, or edition
+	Name       string
+	Constraint string
+}
+
 // Result is the output of a single parser.
 type Result struct {
 	// Name is the package's own name as declared in the manifest, when
@@ -210,6 +217,8 @@ type Result struct {
 	// Licenses holds the package's declared license values, without
 	// normalization.
 	Licenses []string
+	// Requirements lists declared constraints in source form, including explicit empty strings.
+	Requirements []Requirement
 	// LicenseFile is a manifest-relative path to a declared license file.
 	LicenseFile string
 	// Digest is a file-level verification value whose meaning is defined by

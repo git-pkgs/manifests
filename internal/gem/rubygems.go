@@ -533,8 +533,12 @@ func (p *gemspecParser) Parse(filename string, content []byte) (*core.Result, er
 	text := string(content)
 	deps := make([]core.Dependency, 0, core.EstimateDeps(len(content)))
 
+	var requirements []core.Requirement
 	var selfName, selfVersion string
 	core.ForEachLine(text, func(line string) bool {
+		if v, ok := extractGemspecAttr(line, "required_ruby_version"); ok && !strings.HasPrefix(strings.TrimSpace(line), "#") {
+			requirements = append(requirements, core.Requirement{Kind: "runtime", Name: "ruby", Constraint: v})
+		}
 		if selfName == "" {
 			if v, ok := extractGemspecAttr(line, "name"); ok {
 				selfName = v
@@ -574,6 +578,7 @@ func (p *gemspecParser) Parse(filename string, content []byte) (*core.Result, er
 		Name:         selfName,
 		Version:      selfVersion,
 		Licenses:     licenses,
+		Requirements: requirements,
 		Scripts:      gemspecScripts(text),
 		Dependencies: deps,
 	}, nil

@@ -305,6 +305,7 @@ func (p *pyprojectParser) Parse(filename string, content []byte) (*core.Result, 
 			} `toml:"pdm"`
 		} `toml:"tool"`
 		Project struct {
+			RequiresPython       any                 `toml:"requires-python"`
 			Name                 string              `toml:"name"`
 			Version              string              `toml:"version"`
 			License              any                 `toml:"license"`
@@ -444,7 +445,12 @@ func (p *pyprojectParser) Parse(filename string, content []byte) (*core.Result, 
 	}
 	core.AddScript(&scripts, "tool.pdm.build.custom-hook", pyproject.Tool.PDM.Build.CustomHook)
 
+	var requirements []core.Requirement
+	if v, ok := pyproject.Project.RequiresPython.(string); ok {
+		requirements = []core.Requirement{{Kind: "runtime", Name: "python", Constraint: v}}
+	}
 	return &core.Result{
+		Requirements: requirements,
 		Name:         selfName,
 		Version:      selfVersion,
 		Licenses:     licenses,
@@ -914,7 +920,12 @@ func (p *setupCfgParser) Parse(_ string, content []byte) (*core.Result, error) {
 		}
 	}
 
+	var requirements []core.Requirement
+	if v, ok := options["python_requires"]; ok {
+		requirements = []core.Requirement{{Kind: "runtime", Name: "python", Constraint: v}}
+	}
 	return &core.Result{
+		Requirements: requirements,
 		Name:         strings.TrimSpace(metadata["name"]),
 		Version:      strings.TrimSpace(metadata["version"]),
 		Licenses:     licenses,
