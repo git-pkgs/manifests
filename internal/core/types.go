@@ -199,6 +199,23 @@ type Declaration struct {
 	Requirement string `json:",omitempty"`
 }
 
+// RequirementKind identifies the role of a declared constraint.
+type RequirementKind string
+
+const (
+	RequirementRuntime        RequirementKind = "runtime"
+	RequirementToolchain      RequirementKind = "toolchain"
+	RequirementPackageManager RequirementKind = "package-manager"
+	RequirementEdition        RequirementKind = "edition"
+)
+
+// Requirement describes a constraint declared by a package, independent of dependencies.
+type Requirement struct {
+	Kind       RequirementKind
+	Name       string
+	Constraint string
+}
+
 // Result is the output of a single parser.
 type Result struct {
 	// Name is the package's own name as declared in the manifest, when
@@ -212,6 +229,8 @@ type Result struct {
 	Licenses []string
 	// LicenseFile is a manifest-relative path to a declared license file.
 	LicenseFile string
+	// Requirements lists declared constraints in source form, including explicit empty strings.
+	Requirements []Requirement
 	// Digest is a file-level verification value whose meaning is defined by
 	// the manifest format. It does not apply to individual dependencies.
 	Digest       string

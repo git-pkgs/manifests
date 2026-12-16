@@ -35,6 +35,8 @@ func (s *inheritableString) UnmarshalTOML(v any) error {
 func (p *cargoTomlParser) Parse(filename string, content []byte) (*core.Result, error) {
 	var cargo struct {
 		Package struct {
+			RustVersion any               `toml:"rust-version"`
+			Edition     any               `toml:"edition"`
 			Name        string            `toml:"name"`
 			Version     inheritableString `toml:"version"`
 			License     inheritableString `toml:"license"`
@@ -100,11 +102,19 @@ func (p *cargoTomlParser) Parse(filename string, content []byte) (*core.Result, 
 			core.AddScript(&scripts, "build", "build.rs")
 		}
 	}
+	var requirements []core.Requirement
+	if v, ok := cargo.Package.RustVersion.(string); ok {
+		requirements = append(requirements, core.Requirement{Kind: core.RequirementRuntime, Name: "rust", Constraint: v})
+	}
+	if v, ok := cargo.Package.Edition.(string); ok {
+		requirements = append(requirements, core.Requirement{Kind: core.RequirementEdition, Name: "rust", Constraint: v})
+	}
 	return &core.Result{
 		Name:         pkgName,
 		Version:      string(cargo.Package.Version),
 		Licenses:     licenses,
 		LicenseFile:  string(cargo.Package.LicenseFile),
+		Requirements: requirements,
 		Scripts:      scripts,
 		Dependencies: filtered,
 		Declarations: declarations,

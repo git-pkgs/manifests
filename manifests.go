@@ -93,6 +93,19 @@ const (
 	SourceURL      SourceKind = core.SourceURL
 )
 
+// RequirementKind identifies the role of a declared constraint.
+type RequirementKind = core.RequirementKind
+
+const (
+	RequirementRuntime        = core.RequirementRuntime
+	RequirementToolchain      = core.RequirementToolchain
+	RequirementPackageManager = core.RequirementPackageManager
+	RequirementEdition        = core.RequirementEdition
+)
+
+// Requirement is a declared runtime, toolchain, package manager, or language edition constraint.
+type Requirement = core.Requirement
+
 // ParseResult contains the parsed dependencies from a manifest or lockfile.
 // Before v1, callers constructing values should use keyed fields so additive
 // metadata fields remain source-compatible.
@@ -113,6 +126,8 @@ type ParseResult struct {
 	// LicenseFile is a manifest-relative path to a license file when the
 	// format declares one instead of, or as well as, an expression.
 	LicenseFile string
+	// Requirements lists declared constraints in source form, including explicit empty strings.
+	Requirements []Requirement
 	// Digest is a file-level verification value whose meaning is defined by
 	// the manifest format. It does not apply to individual dependencies.
 	Digest       string
@@ -213,6 +228,7 @@ func Parse(filename string, content []byte, opts ...Options) (*ParseResult, erro
 		Version:      res.Version,
 		Licenses:     res.Licenses,
 		LicenseFile:  res.LicenseFile,
+		Requirements: res.Requirements,
 		Digest:       res.Digest,
 		Dependencies: res.Dependencies,
 		Declarations: res.Declarations,

@@ -52,7 +52,25 @@ func (p *goModParser) Parse(filename string, content []byte) (*core.Result, erro
 		}
 	}
 
-	return &core.Result{Name: modulePath, Dependencies: deps, Declarations: declarations, Replacements: replacements}, nil
+	var requirements []core.Requirement
+	for _, verb := range []string{"go", "toolchain"} {
+		kind := core.RequirementRuntime
+		if verb == "toolchain" {
+			kind = core.RequirementToolchain
+		}
+		for _, d := range goModDirectives(text, verb) {
+			if len(d.tokens) == 1 {
+				requirements = append(requirements, core.Requirement{Kind: kind, Name: "go", Constraint: d.tokens[0]})
+			}
+		}
+	}
+	return &core.Result{
+		Name:         modulePath,
+		Requirements: requirements,
+		Dependencies: deps,
+		Declarations: declarations,
+		Replacements: replacements,
+	}, nil
 }
 
 // collectToolPaths scans go.mod lines for tool directives (both single-line and block form)
