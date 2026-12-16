@@ -353,8 +353,8 @@ func Parse(filename string, content []byte) (*ParseResult, error)
 
 `ParseResult.Requirements` contains declared constraints, separate from dependencies.
 Each `Requirement` has a `Kind` (runtime, toolchain, package-manager or edition), a
-`Name` and a `Constraint`. Multiple Ruby constraints are joined with `, `. An explicitly empty constraint has an entry,
-while a missing declaration has none.
+`Name` and a `Constraint`. Multiple Ruby constraints are joined with `, `. An
+explicitly empty constraint has an entry, while a missing declaration has none.
 
 The parsers read npm `engines` and `packageManager`, Go `go` and `toolchain`,
 Python `requires-python` and `python_requires`, Cargo `rust-version` (runtime) and `edition`,

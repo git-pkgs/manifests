@@ -450,11 +450,11 @@ func (p *pyprojectParser) Parse(filename string, content []byte) (*core.Result, 
 		requirements = []core.Requirement{{Kind: core.RequirementRuntime, Name: "python", Constraint: v}}
 	}
 	return &core.Result{
-		Requirements: requirements,
 		Name:         selfName,
 		Version:      selfVersion,
 		Licenses:     licenses,
 		LicenseFile:  licenseFile,
+		Requirements: requirements,
 		Scripts:      scripts,
 		Dependencies: deps,
 		Declarations: declarations,
@@ -925,11 +925,11 @@ func (p *setupCfgParser) Parse(_ string, content []byte) (*core.Result, error) {
 		requirements = []core.Requirement{{Kind: core.RequirementRuntime, Name: "python", Constraint: v}}
 	}
 	return &core.Result{
-		Requirements: requirements,
 		Name:         strings.TrimSpace(metadata["name"]),
 		Version:      strings.TrimSpace(metadata["version"]),
 		Licenses:     licenses,
 		LicenseFile:  licenseFile,
+		Requirements: requirements,
 		Dependencies: deps,
 	}, nil
 }

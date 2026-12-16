@@ -110,11 +110,11 @@ func (p *cargoTomlParser) Parse(filename string, content []byte) (*core.Result, 
 		requirements = append(requirements, core.Requirement{Kind: core.RequirementEdition, Name: "rust", Constraint: v})
 	}
 	return &core.Result{
-		Requirements: requirements,
 		Name:         pkgName,
 		Version:      string(cargo.Package.Version),
 		Licenses:     licenses,
 		LicenseFile:  string(cargo.Package.LicenseFile),
+		Requirements: requirements,
 		Scripts:      scripts,
 		Dependencies: filtered,
 		Declarations: declarations,
