@@ -50,6 +50,7 @@ func TestGradleVersionCatalog(t *testing.T) {
 func TestGradleVersionCatalogEdgeCases(t *testing.T) {
 	content := []byte(`[versions]
 nested = { ref = "other" }
+k = "1.0"
 
 [libraries]
 missing-ref = { module = "org.example:missing", version.ref = "absent" }
@@ -60,10 +61,19 @@ no-colon = { module = "org.example" }
 no-group = { name = "artifact", version = "1.0" }
 too-many = "a:b:c:d"
 not-a-table = 42
+dotted.module = "org.example:dotted"
+dotted.version.ref = "k"
+
+[libraries.tabled]
+group = "org.example"
+name = "tabled"
+version = "2.0"
 
 [plugins]
 no-id = { version = "1.0" }
 empty = ""
+p.id = "org.example.p"
+p.version = "3"
 `)
 	res, err := (&gradleCatalogParser{}).Parse("libs.versions.toml", content)
 	if err != nil {
@@ -75,6 +85,9 @@ empty = ""
 		{Name: "org.example:nested", Scope: core.Runtime, Direct: true, Location: "libraries/nested-ref"},
 		{Name: "org.example:strict", Version: "1.0", Scope: core.Runtime, Direct: true, Location: "libraries/strictly-wins"},
 		{Name: "org.example:reject", Scope: core.Runtime, Direct: true, Location: "libraries/reject-only"},
+		{Name: "org.example:dotted", Version: "1.0", Scope: core.Runtime, Direct: true, Location: "libraries/dotted"},
+		{Name: "org.example:tabled", Version: "2.0", Scope: core.Runtime, Direct: true, Location: "libraries/tabled"},
+		{Name: "org.example.p:org.example.p.gradle.plugin", Version: "3", Scope: core.Build, Direct: true, Location: "plugins/p"},
 	}
 	if !reflect.DeepEqual(res.Declarations, want) {
 		t.Errorf("declarations =\n%+v\nwant\n%+v", res.Declarations, want)

@@ -26,10 +26,13 @@ func (p *gradleCatalogParser) Parse(filename string, content []byte) (*core.Resu
 		return nil, &core.ParseError{Filename: filename, Err: err}
 	}
 	var declarations []core.Declaration
+	// Dotted entries only have longer keys, so emit each alias at its first key.
+	seen := make(map[[2]string]bool)
 	for _, key := range metadata.Keys() {
-		if len(key) != 2 {
+		if len(key) < 2 || seen[[2]string{key[0], key[1]}] {
 			continue
 		}
+		seen[[2]string{key[0], key[1]}] = true
 		alias := key[1]
 		switch key[0] {
 		case "libraries":
