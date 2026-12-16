@@ -75,7 +75,7 @@ func main() {
 | julia | Project.toml, REQUIRE | Manifest.toml |
 | lean | lakefile.toml, lakefile.lean | lake-manifest.json |
 | luarocks | *.rockspec | |
-| maven | pom.xml, ivy.xml, build.gradle, build.gradle.kts, build.sbt | gradle.lockfile, gradle-dependencies-q.txt, maven-resolved-dependencies.txt, maven.graph.json, verification-metadata.xml, dependencies.lock, gradle-html-dependency-report.js, dependencies-*.dot, *-compile.xml, *-test.xml, *-runtime.xml, *-provided.xml |
+| maven | pom.xml, ivy.xml, build.gradle, build.gradle.kts, build.sbt, libs.versions.toml (*.versions.toml) | gradle.lockfile, gradle-dependencies-q.txt, maven-resolved-dependencies.txt, maven.graph.json, verification-metadata.xml, dependencies.lock, gradle-html-dependency-report.js, dependencies-*.dot, *-compile.xml, *-test.xml, *-runtime.xml, *-provided.xml |
 | nimble | *.nimble | |
 | nix | flake.nix | flake.lock, sources.json |
 | pre-commit | .pre-commit-config.yaml, prek.toml | |
@@ -639,8 +639,9 @@ with no recorded source keep a `cran` PURL.
 Parsers that do not preserve source locations leave `Declarations` empty.
 Declarations are available for `package.json`, Cargo manifests, `go.mod`, Python
 requirements files, `pyproject.toml`, GitHub Actions workflows, `gleam.toml`,
-`pom.xml`, NuGet project and package files, `Directory.Packages.props`, pnpm
-catalogs in `pnpm-workspace.yaml`, Chef manifests and `Vagrantfile`. The Maven
+`pom.xml`, Gradle version catalogs, NuGet project and package files,
+`Directory.Packages.props`, pnpm catalogs in `pnpm-workspace.yaml`, Chef
+manifests and `Vagrantfile`. The Maven
 parser includes parents, dependencies, dependency management, plugins, plugin
 dependencies, plugin management, build extensions and their profile-scoped
 forms.
@@ -653,6 +654,18 @@ dependency, like a `PackageVersion` in `Directory.Packages.props`. The default
 as written, except that an `npm:` alias reports the real package. A
 `package.json` that uses `catalog:` keeps that specifier as its version, since
 `Parse` reads one file at a time.
+
+Gradle version catalogs (`gradle/libs.versions.toml` and other
+`*.versions.toml` files) work the same way: a build script opts into an entry
+with `libs.<alias>`, so each entry is a declaration without a matching
+dependency. Each `[libraries]` entry is a `runtime` declaration named
+`group:artifact`, located as `libraries/<alias>`. Each `[plugins]` entry is a
+`build` declaration named after its plugin marker artifact,
+`<id>:<id>.gradle.plugin`, located as `plugins/<alias>`. Aliases are path
+escaped. A `version.ref` is resolved from `[versions]`. A rich version reports
+`strictly`, else `require`, else `prefer`, as written. Entries without a
+version, such as those managed by a BOM, have an empty `Version`. `[bundles]`
+only group library aliases and add nothing.
 
 ### Replacement
 

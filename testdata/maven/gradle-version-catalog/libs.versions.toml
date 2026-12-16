@@ -1,0 +1,30 @@
+# Gradle version catalog covering each notation.
+[versions]
+kotlin = "1.9.24"
+okhttp = "4.12.0"
+agp = "8.4.1"
+# Rich versions in [versions] resolve through version.ref too.
+guava = { strictly = "[32.0, 33.0[", prefer = "32.1.3-jre" }
+slf4j = { require = "2.0.13", reject = ["2.0.0"] }
+
+[libraries]
+okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
+okhttp-logging = { group = "com.squareup.okhttp3", name = "logging-interceptor", version.ref = "okhttp" }
+kotlin-stdlib = { module = "org.jetbrains.kotlin:kotlin-stdlib", version.ref = "kotlin" }
+junit = "junit:junit:4.13.2"
+guava = { module = "com.google.guava:guava", version.ref = "guava" }
+slf4j-api = { group = "org.slf4j", name = "slf4j-api", version.ref = "slf4j" }
+jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version = { prefer = "2.17.1" } }
+# Versionless entries are managed by a platform such as a BOM.
+compose-bom = { group = "androidx.compose", name = "compose-bom", version = "2024.05.00" }
+compose-material3 = { group = "androidx.compose.material3", name = "material3" }
+"quoted.alias" = { module = "org.example:quoted", version = "1.0" }
+
+[bundles]
+okhttp = ["okhttp", "okhttp-logging"]
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+detekt = "io.gitlab.arturbosch.detekt:1.23.6"
+compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose" }
