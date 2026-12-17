@@ -448,6 +448,7 @@ type Dependency struct {
     Scope       Scope               // runtime, development, test, build, optional
     Integrity   string              // Opaque verification value, when available
     Artifacts   []ArtifactIntegrity // Per-file verification values, when recorded
+    Requests    []DependencyRequest // Explicit constraints selecting this lockfile entry
     Direct      bool                // True if declared directly, false if transitive
     PURL        string              // Package URL (pkg:ecosystem/name@version)
     Ecosystem   string              // Ecosystem name, in the same form as ParseResult.Ecosystem
@@ -458,6 +459,13 @@ type Dependency struct {
     Marker      string              // Environment marker, as written and not evaluated
 }
 ```
+
+For pnpm v9 lockfiles, `Requests` records each importer entry with an explicit
+`specifier` and matching resolved package key. Each request keeps its original
+`Name` (including aliases), `Constraint` and opaque `Location` in source order.
+Different importers can select the same `Version` with different constraints.
+Missing request metadata leaves the slice nil. This does not add entries to
+`Declarations` or change dependency ordering.
 
 `Integrity` is an opaque verification value derived from the source file. The
 digest encoding remains ecosystem-specific, and parsers may add an algorithm

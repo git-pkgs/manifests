@@ -1443,3 +1443,58 @@ func TestGitmodulesPURLs(t *testing.T) {
 		}
 	}
 }
+
+func TestPnpmImporterRequests(t *testing.T) {
+	const packages = `packages:
+  react@18.3.1:
+    resolution: {}
+  react@19.0.0:
+    resolution: {}
+  '@scope/util@2.1.0':
+    resolution: {}
+`
+	const importers = `importers:
+  .:
+    dependencies:
+      react: {specifier: ^19.0.0, version: 19.0.0}
+      other: {specifier: ^19, version: 19.0.0}
+  apps/web:
+    devDependencies:
+      react: {specifier: ~19.0.0, version: 19.0.0}
+    optionalDependencies:
+      alias: {specifier: 'npm:@scope/util@^2', version: '@scope/util@2.1.0(react@19.0.0)'}
+  apps/legacy:
+    dependencies:
+      react: {version: 18.3.1}
+`
+	result, err := Parse("pnpm-lock.yaml", []byte(importers+packages))
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps := result.Dependencies
+	if len(deps) != 3 || len(result.Declarations) != 0 {
+		t.Fatalf("unexpected lockfile result: %+v", result)
+	}
+	if deps[0].Version != "18.3.1" || deps[0].Requests != nil || deps[1].Version != "19.0.0" {
+		t.Fatalf("unexpected versions or unrelated request: %+v", deps)
+	}
+	want := []DependencyRequest{
+		{Name: "react", Constraint: "^19.0.0", Location: "importers/./dependencies/react"},
+		{Name: "react", Constraint: "~19.0.0", Location: "importers/apps%2Fweb/devDependencies/react"},
+	}
+	if !slices.Equal(deps[1].Requests, want) {
+		t.Fatalf("unexpected requests: %+v", deps[1].Requests)
+	}
+	if got := deps[2].Requests; len(got) != 1 || got[0].Name != "alias" || got[0].Constraint != "npm:@scope/util@^2" {
+		t.Fatalf("unexpected alias request: %+v", got)
+	}
+	plain, err := Parse("pnpm-lock.yaml", []byte(packages))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dep := range plain.Dependencies {
+		if dep.Requests != nil {
+			t.Fatalf("unexpected request without importers: %+v", dep)
+		}
+	}
+}

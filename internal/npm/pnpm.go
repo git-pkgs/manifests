@@ -1,8 +1,11 @@
 package npm
 
 import (
-	"github.com/git-pkgs/manifests/internal/core"
+	"net/url"
 	"strings"
+
+	"github.com/git-pkgs/manifests/internal/core"
+	"go.yaml.in/yaml/v3"
 )
 
 func init() {
@@ -101,7 +104,7 @@ type pnpmPackageState struct {
 
 // buildDependency converts the current package state into a Dependency and appends it to deps.
 // Returns the original slice unchanged if the key doesn't parse to a valid package.
-func buildDependency(deps []core.Dependency, state pnpmPackageState) []core.Dependency {
+func buildDependency(deps []core.Dependency, state pnpmPackageState, requests map[string][]core.DependencyRequest) []core.Dependency {
 	if state.key == "" {
 		return deps
 	}
@@ -121,6 +124,7 @@ func buildDependency(deps []core.Dependency, state pnpmPackageState) []core.Depe
 		Version:     version,
 		Scope:       scope,
 		Direct:      false,
+		Requests:    requests[strings.TrimPrefix(state.key, "/")],
 		Integrity:   state.integrity,
 		RegistryURL: state.tarball,
 	})
@@ -170,6 +174,7 @@ func (p *pnpmLockParser) Parse(filename string, content []byte) (*core.Result, e
 	text := string(content)
 	deps := make([]core.Dependency, 0, core.EstimateDeps(len(content)))
 
+	requests := pnpmRequests(text)
 	inPackages := false
 	indent := 0
 	var state pnpmPackageState
@@ -188,7 +193,7 @@ func (p *pnpmLockParser) Parse(filename string, content []byte) (*core.Result, e
 
 		// End of packages section (new top-level key)
 		if inPackages && isTopLevelKey(line) {
-			deps = buildDependency(deps, state)
+			deps = buildDependency(deps, state, requests)
 			inPackages = false
 			state = pnpmPackageState{}
 			return true
@@ -205,7 +210,7 @@ func (p *pnpmLockParser) Parse(filename string, content []byte) (*core.Result, e
 
 		// Package key line
 		if key, ok := extractPnpmPackageKey(line, indent); ok {
-			deps = buildDependency(deps, state)
+			deps = buildDependency(deps, state, requests)
 			switch {
 			case isPnpmLocalKey(key):
 				// Local packages are not reported.
@@ -230,7 +235,7 @@ func (p *pnpmLockParser) Parse(filename string, content []byte) (*core.Result, e
 	})
 
 	// Flush the last package
-	deps = buildDependency(deps, state)
+	deps = buildDependency(deps, state, requests)
 
 	return &core.Result{Dependencies: deps}, nil
 }
@@ -284,4 +289,77 @@ func trimPnpmPeerSuffix(version string) string {
 		return version[:idx]
 	}
 	return version
+}
+
+// pnpmRequests decodes just the importer block, leaving the much larger
+// packages and snapshots sections to the line scanner.
+func pnpmRequests(text string) map[string][]core.DependencyRequest {
+	if !strings.HasPrefix(text, "importers:") {
+		_, rest, found := strings.Cut(text, "\nimporters:")
+		if !found {
+			return nil
+		}
+		text = rest
+	} else {
+		text = strings.TrimPrefix(text, "importers:")
+	}
+	var block strings.Builder
+	core.ForEachLine(text, func(line string) bool {
+		if isTopLevelKey(line) && !core.IsYAMLComment(line) && strings.TrimSpace(line) != "" {
+			return false
+		}
+		block.WriteString(line)
+		block.WriteByte('\n')
+		return true
+	})
+	var document yaml.Node
+	if yaml.Unmarshal([]byte(block.String()), &document) != nil {
+		return nil
+	}
+	importers := yamlMapping(&document)
+	if importers == nil {
+		return nil
+	}
+	requests := make(map[string][]core.DependencyRequest)
+	for i := 0; i < len(importers.Content); i += 2 {
+		importer := yamlScalar(importers.Content[i])
+		groups := importers.Content[i+1]
+		if importer == "" || groups.Kind != yaml.MappingNode {
+			continue
+		}
+		for j := 0; j < len(groups.Content); j += 2 {
+			group := yamlScalar(groups.Content[j])
+			switch group {
+			case "dependencies", "devDependencies", "optionalDependencies":
+				prefix := "importers/" + url.PathEscape(importer) + "/" + group + "/"
+				addPnpmRequests(requests, prefix, groups.Content[j+1])
+			}
+		}
+	}
+	return requests
+}
+
+func addPnpmRequests(requests map[string][]core.DependencyRequest, prefix string, group *yaml.Node) {
+	if group.Kind != yaml.MappingNode {
+		return
+	}
+	for i := 0; i < len(group.Content); i += 2 {
+		name := yamlScalar(group.Content[i])
+		entry := group.Content[i+1]
+		spec := yamlValue(entry, "specifier")
+		selected := yamlValue(entry, "version")
+		constraint, version := yamlScalar(spec), yamlScalar(selected)
+		if name == "" || constraint == "" || version == "" || spec.Tag == "!!null" || selected.Tag == "!!null" {
+			continue
+		}
+		key := name + "@" + version
+		if strings.HasPrefix(constraint, "npm:") {
+			key = version
+		}
+		// v9 stores peer contexts on snapshots, not on the package itself.
+		key, _, _ = strings.Cut(key, "(")
+		requests[key] = append(requests[key], core.DependencyRequest{
+			Name: name, Constraint: constraint, Location: prefix + url.PathEscape(name),
+		})
+	}
 }
