@@ -75,7 +75,7 @@ func main() {
 | julia | Project.toml, REQUIRE | Manifest.toml |
 | lean | lakefile.toml, lakefile.lean | lake-manifest.json |
 | luarocks | *.rockspec | |
-| maven | pom.xml, ivy.xml, build.gradle, build.gradle.kts, build.sbt, libs.versions.toml (*.versions.toml) | gradle.lockfile, gradle-dependencies-q.txt, maven-resolved-dependencies.txt, maven.graph.json, verification-metadata.xml, dependencies.lock, gradle-html-dependency-report.js, dependencies-*.dot, *-compile.xml, *-test.xml, *-runtime.xml, *-provided.xml |
+| maven | pom.xml, ivy.xml, build.gradle, build.gradle.kts, build.sbt, libs.versions.toml (*.versions.toml), *-<version>.module (build/publications/*/module.json) | gradle.lockfile, gradle-dependencies-q.txt, maven-resolved-dependencies.txt, maven.graph.json, verification-metadata.xml, dependencies.lock, gradle-html-dependency-report.js, dependencies-*.dot, *-compile.xml, *-test.xml, *-runtime.xml, *-provided.xml |
 | nimble | *.nimble | |
 | nix | flake.nix | flake.lock, sources.json |
 | pre-commit | .pre-commit-config.yaml, prek.toml | |
@@ -639,7 +639,7 @@ with no recorded source keep a `cran` PURL.
 Parsers that do not preserve source locations leave `Declarations` empty.
 Declarations are available for `package.json`, Cargo manifests, `go.mod`, Python
 requirements files, `pyproject.toml`, GitHub Actions workflows, `gleam.toml`,
-`pom.xml`, Gradle version catalogs, NuGet project and package files,
+`pom.xml`, Gradle version catalogs, Gradle module metadata, NuGet project and package files,
 `Directory.Packages.props`, pnpm catalogs in `pnpm-workspace.yaml`, Chef
 manifests and `Vagrantfile`. The Maven
 parser includes parents, dependencies, dependency management, plugins, plugin
@@ -666,6 +666,22 @@ escaped. A `version.ref` is resolved from `[versions]`. A rich version reports
 `strictly`, else `require`, else `prefer`, as written. Entries without a
 version, such as those managed by a BOM, have an empty `Version`. `[bundles]`
 only group library aliases and add nothing.
+
+Gradle module metadata (published `<artifact>-<version>.module` files and the
+`build/publications/<name>/module.json` files Gradle generates before
+publishing) reports each variant's `dependencies` as both dependencies and
+declarations. `dependencyConstraints` only take part when something else brings
+the module in, so they are declarations alone. A variant served by another
+module through `available-at` is a declaration of that module. Declarations
+are located as `variants/<variant>/dependencies/<group:module>`,
+`variants/<variant>/dependencyConstraints/<group:module>` and
+`variants/<variant>/available-at/<group:module>`, with requested capabilities
+appended to keep them unique. Versions report `strictly`, else `requires`, else
+`prefers`. Dependencies are merged by name across variants and are `test` only
+when every variant listing them is a `testFixtures` variant. The file's own
+name and version come from `component`, except when `component.url` marks the
+file as one part of a larger component. Published files must have a hyphen
+before the version, which keeps Drupal's PHP `*.module` files out.
 
 ### Replacement
 
