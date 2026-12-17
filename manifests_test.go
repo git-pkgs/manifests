@@ -1443,3 +1443,44 @@ func TestGitmodulesPURLs(t *testing.T) {
 		}
 	}
 }
+
+func TestDependencyDirectKnown(t *testing.T) {
+	result, err := Parse("elm.json", []byte(`{
+		"type": "application",
+		"dependencies": {
+			"direct": {"elm/browser": "1.0.2"},
+			"indirect": {"elm/time": "1.0.0"}
+		}
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{"elm/browser": true, "elm/time": false}
+	for _, dep := range result.Dependencies {
+		direct, ok := want[dep.Name]
+		if !ok || !dep.DirectKnown || dep.Direct != direct {
+			t.Fatalf("unexpected Elm dependency: %+v", dep)
+		}
+		delete(want, dep.Name)
+	}
+	if len(want) != 0 {
+		t.Fatalf("missing dependencies: %v", want)
+	}
+
+	content, err := os.ReadFile("testdata/swift/Package.resolved.2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pins, err := Parse("Package.resolved", content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pins.Dependencies) == 0 {
+		t.Fatal("expected Swift pins")
+	}
+	for _, pin := range pins.Dependencies {
+		if pin.DirectKnown || pin.Direct {
+			t.Fatalf("unexpected relationship for Swift pin: %+v", pin)
+		}
+	}
+}

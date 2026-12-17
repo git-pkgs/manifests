@@ -864,6 +864,14 @@ const (
 )
 ```
 
+### Dependency directness
+
+When `Dependency.DirectKnown` is true, `Direct` distinguishes a direct
+dependency from a transitive one. Elm manifests populate this metadata.
+A false `DirectKnown` leaves the relationship unspecified, including for
+Swift `Package.resolved` pins and parsers that do not report this metadata.
+Existing callers can continue to read `Direct` as before.
+
 ## License
 
 [MIT](LICENSE).

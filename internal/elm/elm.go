@@ -82,10 +82,11 @@ func parseElmDependencies(content json.RawMessage, scope core.Scope) ([]core.Dep
 func appendElmDependencies(deps []core.Dependency, packages map[string]string, scope core.Scope, direct bool) []core.Dependency {
 	for name, version := range packages {
 		deps = append(deps, core.Dependency{
-			Name:    name,
-			Version: version,
-			Scope:   scope,
-			Direct:  direct,
+			Name:        name,
+			Version:     version,
+			Scope:       scope,
+			Direct:      direct,
+			DirectKnown: true,
 		})
 	}
 	return deps
@@ -111,10 +112,11 @@ func (p *elmPackageJSONParser) Parse(filename string, content []byte) (*core.Res
 
 	for name, version := range elm.Dependencies {
 		deps = append(deps, core.Dependency{
-			Name:    name,
-			Version: version,
-			Scope:   core.Runtime,
-			Direct:  true,
+			Name:        name,
+			Version:     version,
+			Scope:       core.Runtime,
+			Direct:      true,
+			DirectKnown: true,
 		})
 	}
 
