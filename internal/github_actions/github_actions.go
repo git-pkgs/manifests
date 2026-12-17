@@ -25,6 +25,10 @@ func githubWorkflowMatch(filename string) bool {
 		return false
 	}
 
+	if base == "action.yml" || base == "action.yaml" {
+		return true
+	}
+
 	// Check if in .github/workflows directory
 	dir := filepath.Dir(filename)
 	if strings.HasSuffix(dir, ".github/workflows") ||
@@ -42,6 +46,10 @@ func githubWorkflowMatch(filename string) bool {
 type githubWorkflowParser struct{}
 
 type githubWorkflow struct {
+	Runs struct {
+		Using string       `yaml:"using"`
+		Steps []githubStep `yaml:"steps"`
+	} `yaml:"runs"`
 	Jobs map[string]githubJob `yaml:"jobs"`
 }
 
@@ -66,8 +74,12 @@ func (p *githubWorkflowParser) Parse(filename string, content []byte) (*core.Res
 	seen := make(map[string]bool)
 	locations := make(map[string]int)
 
+	if workflow.Runs.Using == "composite" {
+		deps = collectStepActions("runs", workflow.Runs.Steps, deps, &declarations, seen, locations)
+	}
+
 	for jobName, job := range workflow.Jobs {
-		deps = collectStepActions(jobName, job.Steps, deps, &declarations, seen, locations)
+		deps = collectStepActions("jobs/"+url.PathEscape(jobName), job.Steps, deps, &declarations, seen, locations)
 		deps = collectContainerImage(job.Container, deps, seen)
 		deps = collectServiceImages(job.Services, deps, seen)
 	}
@@ -78,7 +90,7 @@ func (p *githubWorkflowParser) Parse(filename string, content []byte) (*core.Res
 // collectStepActions extracts action dependencies and source declarations
 // from job steps.
 func collectStepActions(
-	jobName string,
+	prefix string,
 	steps []githubStep,
 	deps []core.Dependency,
 	declarations *[]core.Declaration,
@@ -86,7 +98,7 @@ func collectStepActions(
 	locations map[string]int,
 ) []core.Dependency {
 	for _, step := range steps {
-		if step.Uses == "" {
+		if step.Uses == "" || strings.Contains(step.Uses, "${{") {
 			continue
 		}
 		if image, ok := strings.CutPrefix(step.Uses, "docker://"); ok {
@@ -98,7 +110,7 @@ func collectStepActions(
 		if name == "" {
 			continue
 		}
-		location := core.NextLocation(locations, "jobs/"+url.PathEscape(jobName)+"/steps/"+url.PathEscape(name))
+		location := core.NextLocation(locations, prefix+"/steps/"+url.PathEscape(name))
 		*declarations = append(*declarations, core.Declaration{
 			Name:     name,
 			Version:  version,
