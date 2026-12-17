@@ -285,8 +285,15 @@ func convertPythonHash(h string) string {
 type pyprojectParser struct{}
 
 func (p *pyprojectParser) Parse(filename string, content []byte) (*core.Result, error) {
+	return p.ParseSetuptools(filename, content, "")
+}
+
+func (p *pyprojectParser) ParseSetuptools(filename string, content []byte, root string) (*core.Result, error) {
 	var pyproject struct {
 		Tool struct {
+			Setuptools struct {
+				Dynamic map[string]any `toml:"dynamic"`
+			} `toml:"setuptools"`
 			Poetry struct {
 				Name            string         `toml:"name"`
 				Version         string         `toml:"version"`
@@ -305,6 +312,7 @@ func (p *pyprojectParser) Parse(filename string, content []byte) (*core.Result, 
 			} `toml:"pdm"`
 		} `toml:"tool"`
 		Project struct {
+			Dynamic              []string            `toml:"dynamic"`
 			RequiresPython       any                 `toml:"requires-python"`
 			Name                 string              `toml:"name"`
 			Version              string              `toml:"version"`
@@ -404,6 +412,8 @@ func (p *pyprojectParser) Parse(filename string, content []byte) (*core.Result, 
 		}
 	}
 
+	diagnostics := dynamicFiles(filename, root, pyproject.Project.Dynamic, pyproject.Tool.Setuptools.Dynamic, &deps, &declarations, locations)
+
 	// PEP 518 build requirements. The build-backend is a module path, not a
 	// package, so it is not recorded.
 	if requires, ok := pyproject.BuildSystem.Requires.([]any); ok {
@@ -450,6 +460,7 @@ func (p *pyprojectParser) Parse(filename string, content []byte) (*core.Result, 
 		requirements = []core.Requirement{{Kind: core.RequirementRuntime, Name: "python", Constraint: v}}
 	}
 	return &core.Result{
+		Diagnostics:  diagnostics,
 		Name:         selfName,
 		Version:      selfVersion,
 		Licenses:     licenses,

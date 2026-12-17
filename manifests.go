@@ -110,8 +110,10 @@ type Requirement = core.Requirement
 // Before v1, callers constructing values should use keyed fields so additive
 // metadata fields remain source-compatible.
 type ParseResult struct {
-	Ecosystem string
-	Kind      Kind
+	// Diagnostics describes incomplete dependency extraction.
+	Diagnostics []string
+	Ecosystem   string
+	Kind        Kind
 	// Name is the package's own name as declared in the manifest, when
 	// the format has one. Empty for lockfiles and for formats that
 	// only list dependencies (Gemfile, requirements.txt, etc.).
@@ -160,10 +162,14 @@ type ParseResult struct {
 
 // Options configures Parse.
 type Options struct {
+	// SetuptoolsRoot opts into reading dynamic requirements beneath this
+	// repository directory. Pass a repository-relative manifest filename.
+	SetuptoolsRoot string
+
 	// FSRoot, when non-empty, allows parsers that consult neighbouring
-	// files on disk (currently only pom.xml, for parent <relativePath>
+	// files on disk (only pom.xml, for parent <relativePath>
 	// resolution) to do so within this directory. Paths outside it are
-	// refused. When empty, parsing is a pure function of content and no
+	// refused. With both roots empty, parsing is a pure function of content and no
 	// filesystem access occurs; this is the safe choice for untrusted
 	// input.
 	FSRoot string
@@ -183,7 +189,9 @@ func Parse(filename string, content []byte, opts ...Options) (*ParseResult, erro
 
 	var res *core.Result
 	var err error
-	if fp, ok := parser.(core.FSRootParser); ok {
+	if sp, ok := parser.(core.SetuptoolsParser); ok {
+		res, err = sp.ParseSetuptools(filename, content, o.SetuptoolsRoot)
+	} else if fp, ok := parser.(core.FSRootParser); ok {
 		res, err = fp.ParseInRoot(filename, content, o.FSRoot)
 	} else {
 		res, err = parser.Parse(filename, content)
@@ -222,6 +230,7 @@ func Parse(filename string, content []byte, opts ...Options) (*ParseResult, erro
 	res.Registries = registries
 
 	return &ParseResult{
+		Diagnostics:  res.Diagnostics,
 		Ecosystem:    eco,
 		Kind:         kind,
 		Name:         res.Name,

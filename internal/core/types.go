@@ -218,6 +218,7 @@ type Requirement struct {
 
 // Result is the output of a single parser.
 type Result struct {
+	Diagnostics []string
 	// Name is the package's own name as declared in the manifest, when
 	// the format has one. Empty for lockfiles and for manifest formats
 	// that only list dependencies (Gemfile, requirements.txt, etc.).
@@ -277,4 +278,9 @@ func (e *ParseError) Error() string {
 
 func (e *ParseError) Unwrap() error {
 	return e.Err
+}
+
+// SetuptoolsParser optionally reads file-backed dependency declarations.
+type SetuptoolsParser interface {
+	ParseSetuptools(filename string, content []byte, root string) (*Result, error)
 }

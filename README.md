@@ -764,6 +764,13 @@ Values are literal, so environment references such as `${NPM_REGISTRY}` are
 kept as written. Cargo directory, local registry and git replacements are not
 registries and are omitted; `DiscoverVendors` reports directory sources.
 
+For setuptools file-backed dependencies, pass a repository-relative manifest
+name and `Options{SetuptoolsRoot: root}`. Only declared dynamic dependencies
+and optional groups are read, up to 64 files and 4 MiB in total. Reads use
+`os.Root` to confine paths to the repository. No Python code runs. Inspect
+`result.Diagnostics` for incomplete extraction, including when access is
+disabled. Other declarations are still returned. Maven's `FSRoot` is independent.
+
 ### ParseResult
 
 ```go
