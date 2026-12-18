@@ -386,3 +386,43 @@ func TestNPMV1LockfilePackagesDependency(t *testing.T) {
 		})
 	}
 }
+
+func TestNPMV1LockfileGitDependencies(t *testing.T) {
+	const branchCommit = "89abcdef0123456789abcdef0123456789abcdef"
+	const urlCommit = "0011223344556677889900112233445566778899"
+	want := []Dependency{
+		{
+			Name: "archive", Version: "https://example.org/archive.tgz#fragment", Scope: Development, Ecosystem: "npm",
+			PURL: "pkg:npm/archive@https:%2F%2Fexample.org%2Farchive.tgz%23fragment",
+		},
+		{
+			Name: "branch-dep", Version: branchCommit, Scope: Runtime, Ecosystem: "npm",
+			RegistryURL: "github:owner/branch-dep",
+			PURL:        "pkg:npm/branch-dep@" + branchCommit + "?repository_url=github:owner%2Fbranch-dep",
+		},
+		{
+			Name: "giturl-dep", Version: urlCommit, Scope: Runtime, Ecosystem: "npm",
+			RegistryURL: "git+https://github.com/owner/giturl-dep.git",
+			PURL:        "pkg:npm/giturl-dep@" + urlCommit + "?repository_url=git%2Bhttps:%2F%2Fgithub.com%2Fowner%2Fgiturl-dep.git",
+		},
+		{
+			Name: "lodash", Version: "4.17.21", Scope: Runtime, Ecosystem: "npm",
+			RegistryURL: "https://registry.npmjs.org/lodash/-/lodash-4.17.21.tgz",
+			PURL:        "pkg:npm/lodash@4.17.21",
+		},
+	}
+	for _, filename := range []string{"package-lock.json", "npm-shrinkwrap.json"} {
+		t.Run(filename, func(t *testing.T) {
+			result := parseFixture(t, "testdata/npm/npm-lockfile-v1-git/package-lock.json", filename)
+			got := sortedDependencies(result.Dependencies)
+			if len(got) != len(want) {
+				t.Fatalf("got %d dependencies, want %d", len(got), len(want))
+			}
+			for i, dep := range got {
+				if !reflect.DeepEqual(dep, want[i]) {
+					t.Errorf("dependency = %+v, want %+v", dep, want[i])
+				}
+			}
+		})
+	}
+}
