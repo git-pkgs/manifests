@@ -41,7 +41,7 @@ func ForEachLine(content string, fn func(line string) bool) {
 			line = content[:idx]
 			content = content[idx+1:]
 		}
-		if !fn(line) {
+		if !fn(strings.TrimSuffix(line, "\r")) {
 			return
 		}
 	}
