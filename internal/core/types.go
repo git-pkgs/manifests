@@ -216,6 +216,12 @@ type Requirement struct {
 	Constraint string
 }
 
+// Diagnostic describes a problem encountered during partial extraction.
+type Diagnostic struct {
+	Location string
+	Message  string
+}
+
 // Result is the output of a single parser.
 type Result struct {
 	// Name is the package's own name as declared in the manifest, when
@@ -250,6 +256,8 @@ type Result struct {
 	Publication Publication
 	// Metadata holds descriptive package fields.
 	Metadata Metadata
+	// Diagnostics reports incomplete extraction.
+	Diagnostics []Diagnostic
 }
 
 // Parser is the interface implemented by all manifest parsers.

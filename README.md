@@ -356,8 +356,15 @@ replacement can install a different source than the declared repository.
 Parses a manifest or lockfile and returns extracted dependencies.
 
 ```go
-func Parse(filename string, content []byte) (*ParseResult, error)
+func Parse(filename string, content []byte, opts ...Options) (*ParseResult, error)
 ```
+
+By default parsing reads only the supplied content. Pass `Options{FSRoot: root}`
+with an absolute or working-directory-relative filename to allow Maven parent
+POMs and setuptools file-backed dependencies within that directory. Setuptools
+reads at most 64 files and 4 MiB across declared dynamic groups using `os.Root`.
+No Python code runs. Check each diagnostic's `Location` and `Message` for
+incomplete extraction. Valid declarations are still returned.
 
 `ParseResult.Requirements` contains declared constraints, separate from dependencies.
 Each `Requirement` has a `Kind` (runtime, toolchain, package-manager or edition), a
@@ -800,6 +807,7 @@ type ParseResult struct {
     Scripts      map[string][]string // Hook or task names with ordered commands or paths
     Publication  Publication   // Package publication settings
     Metadata     Metadata      // Descriptive package fields
+    Diagnostics  []Diagnostic  // Location and reason for incomplete extraction
 }
 ```
 
