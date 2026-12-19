@@ -88,6 +88,10 @@ type DependencyRequest struct {
 	Name string
 	// Constraint is the original version specifier.
 	Constraint string
+	// Importer is the project path as written in the lockfile.
+	Importer string
+	// Scope is the importer's dependency group.
+	Scope Scope
 	// Location identifies the request within the lockfile.
 	Location string
 }

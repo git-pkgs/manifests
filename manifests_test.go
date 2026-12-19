@@ -1479,13 +1479,14 @@ func TestPnpmImporterRequests(t *testing.T) {
 		t.Fatalf("unexpected versions or unrelated request: %+v", deps)
 	}
 	want := []DependencyRequest{
-		{Name: "react", Constraint: "^19.0.0", Location: "importers/./dependencies/react"},
-		{Name: "react", Constraint: "~19.0.0", Location: "importers/apps%2Fweb/devDependencies/react"},
+		{Name: "react", Constraint: "^19.0.0", Importer: ".", Scope: Runtime, Location: "importers/./dependencies/react"},
+		{Name: "react", Constraint: "~19.0.0", Importer: "apps/web", Scope: Development, Location: "importers/apps%2Fweb/devDependencies/react"},
 	}
 	if !slices.Equal(deps[1].Requests, want) {
 		t.Fatalf("unexpected requests: %+v", deps[1].Requests)
 	}
-	if got := deps[2].Requests; len(got) != 1 || got[0].Name != "alias" || got[0].Constraint != "npm:@scope/util@^2" {
+	alias := DependencyRequest{Name: "alias", Constraint: "npm:@scope/util@^2", Importer: "apps/web", Scope: Optional, Location: "importers/apps%2Fweb/optionalDependencies/alias"}
+	if got := deps[2].Requests; len(got) != 1 || got[0] != alias {
 		t.Fatalf("unexpected alias request: %+v", got)
 	}
 	plain, err := Parse("pnpm-lock.yaml", []byte(packages))
@@ -1496,5 +1497,56 @@ func TestPnpmImporterRequests(t *testing.T) {
 		if dep.Requests != nil {
 			t.Fatalf("unexpected request without importers: %+v", dep)
 		}
+	}
+}
+
+func TestPnpmRequestVersions(t *testing.T) {
+	for _, version := range []string{"6", "9"} {
+		t.Run(version, func(t *testing.T) {
+			data, err := os.ReadFile("testdata/npm/pnpm-lockfile-version-" + version + "/pnpm-lock.yaml")
+			if err != nil {
+				t.Fatal(err)
+			}
+			result, err := Parse("pnpm-lock.yaml", data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := map[string]string{"@babel/types": "@babel/types", "zod": "alias-package", "babel": "babel", "mocha": "mocha"}
+			for _, d := range result.Dependencies {
+				for _, r := range d.Requests {
+					if want[d.Name] != r.Name || r.Importer != "." {
+						t.Fatalf("%s: %+v", d.Name, r)
+					}
+					delete(want, d.Name)
+				}
+			}
+			if len(want) > 0 {
+				t.Fatalf("missing requests: %v", want)
+			}
+		})
+	}
+}
+
+func TestPnpmV6PeerRequests(t *testing.T) {
+	result, err := Parse("pnpm-lock.yaml", []byte(`lockfileVersion: '6.0'
+importers:
+  apps/web:
+    dependencies:
+      react-dom: {specifier: ^18, version: 18.2.0(react@18.2.0)}
+      alias: {specifier: 'npm:lodash', version: /lodash@4.17.21}
+packages:
+  /react-dom@18.2.0(react@17.0.0):
+    resolution: {}
+  /react-dom@18.2.0(react@18.2.0):
+    resolution: {}
+  /lodash@4.17.21:
+    resolution: {}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps := result.Dependencies
+	if len(deps) != 3 || len(deps[0].Requests) != 0 || len(deps[1].Requests) != 1 || len(deps[2].Requests) != 1 || deps[2].Requests[0].Name != "alias" {
+		t.Fatalf("unexpected requests: %+v", deps)
 	}
 }

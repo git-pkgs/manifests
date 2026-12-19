@@ -460,9 +460,10 @@ type Dependency struct {
 }
 ```
 
-For pnpm v9 lockfiles, `Requests` records each importer entry with an explicit
+For pnpm v6 and v9 lockfiles, `Requests` records each importer entry with an explicit
 `specifier` and matching resolved package key. Each request keeps its original
-`Name` (including aliases), `Constraint` and opaque `Location` in source order.
+`Name` (including aliases), `Constraint`, `Scope`, `Importer` and opaque
+`Location` in source order. Top-level v6 groups use importer `.`.
 Different importers can select the same `Version` with different constraints.
 Missing request metadata leaves the slice nil. This does not add entries to
 `Declarations` or change dependency ordering.
