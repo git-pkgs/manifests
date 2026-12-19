@@ -460,7 +460,6 @@ func (p *pyprojectParser) ParseInRoot(filename string, content []byte, root stri
 		requirements = []core.Requirement{{Kind: core.RequirementRuntime, Name: "python", Constraint: v}}
 	}
 	return &core.Result{
-		Diagnostics:  diagnostics,
 		Name:         selfName,
 		Version:      selfVersion,
 		Licenses:     licenses,
@@ -469,6 +468,7 @@ func (p *pyprojectParser) ParseInRoot(filename string, content []byte, root stri
 		Scripts:      scripts,
 		Dependencies: deps,
 		Declarations: declarations,
+		Diagnostics:  diagnostics,
 	}, nil
 }
 

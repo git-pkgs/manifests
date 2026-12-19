@@ -224,7 +224,6 @@ func Parse(filename string, content []byte, opts ...Options) (*ParseResult, erro
 	res.Registries = registries
 
 	return &ParseResult{
-		Diagnostics:  res.Diagnostics,
 		Ecosystem:    eco,
 		Kind:         kind,
 		Name:         res.Name,
@@ -241,6 +240,7 @@ func Parse(filename string, content []byte, opts ...Options) (*ParseResult, erro
 		Scripts:      res.Scripts,
 		Publication:  res.Publication,
 		Metadata:     res.Metadata,
+		Diagnostics:  res.Diagnostics,
 	}, nil
 }
 
