@@ -135,3 +135,17 @@ func RegistryURL(raw string) string {
 	}
 	return raw
 }
+
+// AppendPreferredDependency keeps the first entry per package, preferring
+// direct dependencies over transitive ones and known relationships over unknowns.
+func AppendPreferredDependency(deps []Dependency, positions map[string]int, dep Dependency) []Dependency {
+	if i, ok := positions[dep.Name]; ok {
+		prev := deps[i]
+		if !prev.Direct && (dep.Direct || !prev.DirectKnown && dep.DirectKnown) {
+			deps[i] = dep
+		}
+		return deps
+	}
+	positions[dep.Name] = len(deps)
+	return append(deps, dep)
+}

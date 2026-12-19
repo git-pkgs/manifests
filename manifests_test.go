@@ -1466,6 +1466,8 @@ func TestDependencyDirectKnown(t *testing.T) {
 		{"cocoapods/Podfile.lock", "", true},
 		{"github-actions/actions.lock", "", true},
 		{"maven/gradle/dependencies.lock", "", true},
+		{"dependencies.lock", `{"runtime":{"org:lib":{"locked":"1","transitive":["org:app"]}}}`, true},
+		{"central/packages.lock.json", `{"dependencies":{"net8.0":{"Lib":{"type":"CentralTransitive","resolved":"1"}}}}`, true},
 		{"lake/lake-manifest.json", "", true},
 		{"packages.lock.json", `{"dependencies":{"net8.0":{"Example":{"type":"Transitive","resolved":"1.0"}}}}`, true},
 		{"pub/pubspec.lock", "", true},
@@ -1495,6 +1497,30 @@ func TestDependencyDirectKnown(t *testing.T) {
 				if dep.DirectKnown != tc.known || (!tc.known && dep.Direct) || (name == "elm.json" && dep.Direct != (dep.Name == "elm/browser")) {
 					t.Fatalf("unexpected relationship: %+v", dep)
 				}
+			}
+		})
+	}
+}
+
+func TestLockfilePrefersDirectDependency(t *testing.T) {
+	for file, content := range map[string]string{
+		"dependencies.lock": `{
+ "compile":{"org:lib":{"locked":"1","transitive":["org:app"]}},
+ "test":{"org:lib":{"locked":"2","requested":"2"}},
+ "testRuntime":{"org:lib":{"locked":"3","requested":"3"}}}`,
+		"packages.lock.json": `{"dependencies":{
+ "net6.0":{"Lib":{"type":"CentralTransitive","resolved":"1"}},
+ "net7.0":{"Lib":{"type":"Direct","resolved":"2"}},
+ "net8.0":{"Lib":{"type":"Direct","resolved":"3"}}}}`,
+	} {
+		t.Run(file, func(t *testing.T) {
+			result, err := Parse(file, []byte(content))
+			if err != nil {
+				t.Fatal(err)
+			}
+			deps := result.Dependencies
+			if len(deps) != 1 || !deps[0].DirectKnown || !deps[0].Direct || deps[0].Version != "2" {
+				t.Fatalf("expected first direct entry, got %+v", deps)
 			}
 		})
 	}
