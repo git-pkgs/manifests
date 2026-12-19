@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>org.example.old</groupId>
+  <artifactId>old-lib</artifactId>
+  <version>2.1</version>
+  <properties>
+    <new.group>org.example</new.group>
+  </properties>
+  <distributionManagement>
+    <relocation>
+      <groupId>${new.group}</groupId>
+      <artifactId>new-lib</artifactId>
+      <message>old-lib moved to org.example:new-lib</message>
+    </relocation>
+  </distributionManagement>
+</project>

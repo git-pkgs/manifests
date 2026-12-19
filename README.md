@@ -75,7 +75,7 @@ func main() {
 | julia | Project.toml, REQUIRE | Manifest.toml |
 | lean | lakefile.toml, lakefile.lean | lake-manifest.json |
 | luarocks | *.rockspec | |
-| maven | pom.xml, ivy.xml, build.gradle, build.gradle.kts, build.sbt, libs.versions.toml (*.versions.toml), *-<version>.module (build/publications/*/module.json) | gradle.lockfile, gradle-dependencies-q.txt, maven-resolved-dependencies.txt, maven.graph.json, verification-metadata.xml, dependencies.lock, gradle-html-dependency-report.js, dependencies-*.dot, *-compile.xml, *-test.xml, *-runtime.xml, *-provided.xml |
+| maven | pom.xml, ivy.xml, build.gradle, build.gradle.kts, build.sbt, *.pom, libs.versions.toml (*.versions.toml), *-<version>.module (build/publications/*/module.json) | gradle.lockfile, gradle-dependencies-q.txt, maven-resolved-dependencies.txt, maven.graph.json, verification-metadata.xml, dependencies.lock, gradle-html-dependency-report.js, dependencies-*.dot, *-compile.xml, *-test.xml, *-runtime.xml, *-provided.xml |
 | nimble | *.nimble | |
 | nix | flake.nix | flake.lock, sources.json |
 | pre-commit | .pre-commit-config.yaml, prek.toml | |
@@ -653,6 +653,12 @@ parser includes parents, dependencies, dependency management, plugins, plugin
 dependencies, plugin management, build extensions and their profile-scoped
 forms.
 
+Published POMs (`<artifact>-<version>.pom`, as found in a Maven repository or
+next to a vendored jar) are parsed like `pom.xml`, except that the parent is
+never read from disk, even with `FSRoot` set. A published POM's parent lives
+in the repository under its own coordinates, so its default `../pom.xml` is an
+unrelated file. Versions inherited from the parent keep their `${...}` form.
+
 pnpm catalogs offer a version range that workspace packages opt into with a
 `catalog:` specifier, so each entry is a declaration without a matching
 dependency, like a `PackageVersion` in `Directory.Packages.props`. The default
@@ -735,6 +741,12 @@ spec such as `https://github.com/example/foo#1.0.0` takes the name from the
 URL. A `path`, `git` or `registry` key becomes the `Source` while a `version`
 key or a version string becomes the `ReplacementVersion`. Values of any other
 type are skipped.
+
+A POM's `<distributionManagement><relocation>` is recorded with the POM's own
+coordinates as `Name` and `Version`, located as
+`distributionManagement/relocation`. Parts the relocation omits keep the
+POM's own group, artifact and version. Properties are interpolated and unknown
+ones stay as written.
 
 ### Metadata
 
