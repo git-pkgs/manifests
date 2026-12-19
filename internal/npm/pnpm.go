@@ -363,15 +363,10 @@ func addPnpmRequests(packages map[string]int, deps []core.Dependency, importer s
 			if name == "" || constraint == "" || version == "" || spec.Tag == "!!null" || selected.Tag == "!!null" {
 				continue
 			}
-			key := name + "@" + version
-			if strings.HasPrefix(constraint, "npm:") {
-				key = strings.TrimPrefix(version, "/")
-			}
-			index, ok := packages[key]
+			index, ok := pnpmPackageIndex(packages, name+"@"+version)
 			if !ok {
-				// v9 stores peer contexts on snapshots, v6 on package keys.
-				base, _, _ := strings.Cut(key, "(")
-				index, ok = packages[base]
+				// Catalog aliases carry the resolved name only in the version.
+				index, ok = pnpmPackageIndex(packages, strings.TrimPrefix(version, "/"))
 			}
 			if ok {
 				deps[index].Requests = append(deps[index].Requests, core.DependencyRequest{
@@ -380,4 +375,15 @@ func addPnpmRequests(packages map[string]int, deps []core.Dependency, importer s
 			}
 		}
 	}
+}
+
+func pnpmPackageIndex(packages map[string]int, key string) (int, bool) {
+	index, ok := packages[key]
+	if !ok {
+		// v9 stores peer contexts on snapshots, v6 on package keys.
+		if base, _, found := strings.Cut(key, "("); found {
+			index, ok = packages[base]
+		}
+	}
+	return index, ok
 }

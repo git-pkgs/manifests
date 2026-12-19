@@ -1550,3 +1550,29 @@ packages:
 		t.Fatalf("unexpected requests: %+v", deps)
 	}
 }
+
+func TestPnpmCatalogAlias(t *testing.T) {
+	result, err := Parse("pnpm-lock.yaml", []byte(`importers:
+  .:
+    dependencies:
+      ms:
+        specifier: 'catalog:'
+        version: 2.1.3
+      ms-alias:
+        specifier: 'catalog:'
+        version: ms@2.1.3
+packages:
+  ms@2.1.3:
+    resolution: {}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []DependencyRequest{
+		{Name: "ms", Constraint: "catalog:", Importer: ".", Scope: Runtime, Location: "importers/./dependencies/ms"},
+		{Name: "ms-alias", Constraint: "catalog:", Importer: ".", Scope: Runtime, Location: "importers/./dependencies/ms-alias"},
+	}
+	if len(result.Dependencies) != 1 || !slices.Equal(result.Dependencies[0].Requests, want) {
+		t.Fatalf("unexpected catalog requests: %+v", result.Dependencies)
+	}
+}
