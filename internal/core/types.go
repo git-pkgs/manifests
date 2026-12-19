@@ -216,9 +216,14 @@ type Requirement struct {
 	Constraint string
 }
 
+// Diagnostic describes a problem encountered during partial extraction.
+type Diagnostic struct {
+	Location string
+	Message  string
+}
+
 // Result is the output of a single parser.
 type Result struct {
-	Diagnostics []string
 	// Name is the package's own name as declared in the manifest, when
 	// the format has one. Empty for lockfiles and for manifest formats
 	// that only list dependencies (Gemfile, requirements.txt, etc.).
@@ -251,6 +256,8 @@ type Result struct {
 	Publication Publication
 	// Metadata holds descriptive package fields.
 	Metadata Metadata
+	// Diagnostics reports incomplete extraction.
+	Diagnostics []Diagnostic
 }
 
 // Parser is the interface implemented by all manifest parsers.
@@ -278,9 +285,4 @@ func (e *ParseError) Error() string {
 
 func (e *ParseError) Unwrap() error {
 	return e.Err
-}
-
-// SetuptoolsParser optionally reads file-backed dependency declarations.
-type SetuptoolsParser interface {
-	ParseSetuptools(filename string, content []byte, root string) (*Result, error)
 }

@@ -285,10 +285,10 @@ func convertPythonHash(h string) string {
 type pyprojectParser struct{}
 
 func (p *pyprojectParser) Parse(filename string, content []byte) (*core.Result, error) {
-	return p.ParseSetuptools(filename, content, "")
+	return p.ParseInRoot(filename, content, "")
 }
 
-func (p *pyprojectParser) ParseSetuptools(filename string, content []byte, root string) (*core.Result, error) {
+func (p *pyprojectParser) ParseInRoot(filename string, content []byte, root string) (*core.Result, error) {
 	var pyproject struct {
 		Tool struct {
 			Setuptools struct {

@@ -3,6 +3,8 @@ package manifests
 import (
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -27,14 +29,16 @@ test = {file = "test.deps"}
 `)
 	const file = "pkg/pyproject.toml"
 	plain, err := Parse(file, data)
-	if err != nil || len(plain.Dependencies) != 0 || len(plain.Diagnostics) == 0 {
+	if err != nil || len(plain.Dependencies) != 0 || len(plain.Diagnostics) != 5 || plain.Diagnostics[0].Message != "repository access unavailable" {
 		t.Fatalf("content-only: %+v %v", plain, err)
 	}
-	parsed, err := Parse(file, data, Options{SetuptoolsRoot: root})
+	parsed, err := Parse(filepath.Join(root, file), data, Options{FSRoot: root})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(parsed.Diagnostics) != 2 || len(parsed.Declarations) != 3 || len(parsed.Dependencies) != 3 {
+	const prefix = "tool/setuptools/dynamic/dependencies/"
+	want := []Diagnostic{{Location: prefix + "missing", Message: "file absent"}, {Location: prefix + "..%2F..%2Fescape", Message: "outside repository"}}
+	if !slices.Equal(parsed.Diagnostics, want) || len(parsed.Declarations) != 3 || len(parsed.Dependencies) != 3 {
 		t.Fatalf("%+v", parsed)
 	}
 	for i, name := range []string{"requests", "attrs", "pytest"} {
@@ -57,11 +61,11 @@ func TestSetuptoolsRefusesEscapingSymlink(t *testing.T) {
 	if err := os.Symlink(outside, filepath.Join(root, "deps")); err != nil {
 		t.Skip(err)
 	}
-	result, err := Parse("pyproject.toml", []byte(`[project]
+	result, err := Parse(filepath.Join(root, "pyproject.toml"), []byte(`[project]
 dynamic=["dependencies"]
 [tool.setuptools.dynamic]
-dependencies={file="deps"}`), Options{SetuptoolsRoot: root})
-	if err != nil || len(result.Dependencies) != 0 || len(result.Diagnostics) != 1 {
+dependencies={file="deps"}`), Options{FSRoot: root})
+	if err != nil || len(result.Dependencies) != 0 || len(result.Diagnostics) != 1 || !strings.Contains(result.Diagnostics[0].Message, "outside repository") {
 		t.Fatalf("%+v %v", result, err)
 	}
 }
@@ -74,12 +78,43 @@ func TestSetuptoolsDynamicReadLimits(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "ok"), []byte("attrs"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	data := []byte(`[project]
+	if err := os.WriteFile(filepath.Join(root, "invalid"), []byte("!\n!\n!\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "full"), []byte("#"+strings.Repeat("x", (4<<20)-1)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, files, message string
+		count                int
+	}{
+		{"oversize", `"big","ok"`, "byte limit reached", 1},
+		{"aggregate", `"ok","full"`, "byte limit reached", 1},
+		{"absolute", `"/absolute"`, "outside repository", 0},
+		{"directory", `"."`, "not a regular file", 0},
+		{"unsupported", `"invalid"`, "unsupported requirement", 0},
+		{"file count", strings.Repeat(`"ok",`, 64) + `"ok"`, "too many files", 64},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := []byte(`[project]
 dynamic=["dependencies"]
 [tool.setuptools.dynamic]
-dependencies={file=["big","/absolute","C:/outside","ok"]}`)
-	result, err := Parse("pyproject.toml", data, Options{SetuptoolsRoot: root})
-	if err != nil || len(result.Diagnostics) != 3 || len(result.Dependencies) != 1 || result.Dependencies[0].Name != "attrs" {
+dependencies={file=[` + tc.files + `]}`)
+			result, err := Parse(filepath.Join(root, "pyproject.toml"), data, Options{FSRoot: root})
+			if err != nil || len(result.Diagnostics) != 1 || result.Diagnostics[0].Message != tc.message || len(result.Dependencies) != tc.count {
+				t.Fatalf("%+v %v", result, err)
+			}
+		})
+	}
+}
+
+func TestPoetryDynamicDependencies(t *testing.T) {
+	result, err := Parse("pyproject.toml", []byte(`[project]
+dynamic=["dependencies","optional-dependencies"]
+[tool.poetry.dependencies]
+requests="^2"
+attrs="*"`))
+	if err != nil || len(result.Diagnostics) != 0 || len(result.Dependencies) != 2 {
 		t.Fatalf("%+v %v", result, err)
 	}
 }

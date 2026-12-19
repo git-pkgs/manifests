@@ -106,14 +106,15 @@ const (
 // Requirement is a declared runtime, toolchain, package manager, or language edition constraint.
 type Requirement = core.Requirement
 
+// Diagnostic identifies a location and the reason extraction was incomplete.
+type Diagnostic = core.Diagnostic
+
 // ParseResult contains the parsed dependencies from a manifest or lockfile.
 // Before v1, callers constructing values should use keyed fields so additive
 // metadata fields remain source-compatible.
 type ParseResult struct {
-	// Diagnostics describes incomplete dependency extraction.
-	Diagnostics []string
-	Ecosystem   string
-	Kind        Kind
+	Ecosystem string
+	Kind      Kind
 	// Name is the package's own name as declared in the manifest, when
 	// the format has one. Empty for lockfiles and for formats that
 	// only list dependencies (Gemfile, requirements.txt, etc.).
@@ -158,20 +159,15 @@ type ParseResult struct {
 	// Metadata holds descriptive package fields such as the description,
 	// keywords and declared URLs.
 	Metadata Metadata
+	// Diagnostics reports incomplete extraction.
+	Diagnostics []Diagnostic
 }
 
 // Options configures Parse.
 type Options struct {
-	// SetuptoolsRoot opts into reading dynamic requirements beneath this
-	// repository directory. Pass a repository-relative manifest filename.
-	SetuptoolsRoot string
-
-	// FSRoot, when non-empty, allows parsers that consult neighbouring
-	// files on disk (only pom.xml, for parent <relativePath>
-	// resolution) to do so within this directory. Paths outside it are
-	// refused. With both roots empty, parsing is a pure function of content and no
-	// filesystem access occurs; this is the safe choice for untrusted
-	// input.
+	// FSRoot confines reads of Maven parent POMs and setuptools requirements.
+	// Pass an absolute or working-directory-relative manifest filename.
+	// Leave empty to parse content without filesystem access.
 	FSRoot string
 }
 
@@ -189,9 +185,7 @@ func Parse(filename string, content []byte, opts ...Options) (*ParseResult, erro
 
 	var res *core.Result
 	var err error
-	if sp, ok := parser.(core.SetuptoolsParser); ok {
-		res, err = sp.ParseSetuptools(filename, content, o.SetuptoolsRoot)
-	} else if fp, ok := parser.(core.FSRootParser); ok {
+	if fp, ok := parser.(core.FSRootParser); ok {
 		res, err = fp.ParseInRoot(filename, content, o.FSRoot)
 	} else {
 		res, err = parser.Parse(filename, content)

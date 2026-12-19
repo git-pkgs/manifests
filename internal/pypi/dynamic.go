@@ -1,11 +1,12 @@
 package pypi
 
 import (
+	"errors"
 	"io"
 	"io/fs"
 	"net/url"
 	"os"
-	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -16,20 +17,41 @@ import (
 const maxDynamicFiles = 64
 const maxDynamicBytes = 4 << 20
 
-func dynamicFiles(filename, root string, fields []string, dynamic map[string]any, deps *[]core.Dependency, declarations *[]core.Declaration, locations map[string]int) []string {
-	if !slices.Contains(fields, "dependencies") && !slices.Contains(fields, "optional-dependencies") {
+func dynamicFiles(filename, root string, fields []string, dynamic map[string]any, deps *[]core.Dependency, declarations *[]core.Declaration, locations map[string]int) []core.Diagnostic {
+	runtime := dynamic["dependencies"] != nil && slices.Contains(fields, "dependencies")
+	optional := dynamic["optional-dependencies"] != nil && slices.Contains(fields, "optional-dependencies")
+	if !runtime && !optional {
 		return nil
+	}
+	var diagnostics []core.Diagnostic
+	report := func(location, message string) {
+		diagnostics = append(diagnostics, core.Diagnostic{Location: location, Message: message})
 	}
 	var repo *os.Root
 	if root != "" {
 		var err error
 		repo, err = os.OpenRoot(root)
 		if err != nil {
-			return []string{"setuptools: repository unavailable"}
+			report("setuptools", "repository unavailable")
+			return diagnostics
 		}
 		defer func() { _ = repo.Close() }()
+		base, err := filepath.Abs(root)
+		if err != nil {
+			report("setuptools", "repository unavailable")
+			return diagnostics
+		}
+		absolute, err := filepath.Abs(filename)
+		if err != nil {
+			report("setuptools", "invalid manifest path")
+			return diagnostics
+		}
+		filename, err = filepath.Rel(base, absolute)
+		if err != nil || !filepath.IsLocal(filename) {
+			report("setuptools", "manifest outside repository")
+			return diagnostics
+		}
 	}
-	var diagnostics []string
 	remaining := int64(maxDynamicBytes)
 	count := 0
 	read := func(spec any, prefix string, scope core.Scope) {
@@ -39,29 +61,30 @@ func dynamicFiles(filename, root string, fields []string, dynamic map[string]any
 			files = []any{single}
 		}
 		if len(files) == 0 {
-			diagnostics = append(diagnostics, prefix+": no file declaration")
+			report(prefix, "no file declaration")
 			return
 		}
 		for _, item := range files {
 			count++
 			if count > maxDynamicFiles {
 				if count == maxDynamicFiles+1 {
-					diagnostics = append(diagnostics, "setuptools: too many files")
+					report("setuptools", "too many files")
 				}
 				return
 			}
 			file, _ := item.(string)
 			location := prefix + "/" + url.PathEscape(file)
 			if repo == nil {
-				diagnostics = append(diagnostics, location+": repository access unavailable")
+				report(location, "repository access unavailable")
 				continue
 			}
-			data, ok := readDynamicFile(repo, filename, file, remaining)
+			data, message := readDynamicFile(repo, filename, file, remaining)
 			remaining -= int64(len(data))
-			if !ok {
-				diagnostics = append(diagnostics, location+": cannot read bounded repository file")
+			if message != "" {
+				report(location, message)
 				continue
 			}
+			invalid := false
 			for line := range strings.SplitSeq(string(data), "\n") {
 				text := requirementsLine(line)
 				if text == "" {
@@ -69,20 +92,23 @@ func dynamicFiles(filename, root string, fields []string, dynamic map[string]any
 				}
 				req, ok := parsePEP508Requirement(text)
 				if !ok || strings.HasPrefix(text, "-") {
-					diagnostics = append(diagnostics, location+": unsupported requirement")
+					invalid = true
 					continue
 				}
 				appendPEP508(deps, declarations, locations, location, req, scope)
 			}
+			if invalid {
+				report(location, "unsupported requirement")
+			}
 		}
 	}
-	if slices.Contains(fields, "dependencies") {
+	if runtime {
 		read(dynamic["dependencies"], "tool/setuptools/dynamic/dependencies", core.Runtime)
 	}
-	if slices.Contains(fields, "optional-dependencies") {
+	if optional {
 		groups, _ := dynamic["optional-dependencies"].(map[string]any)
 		if len(groups) == 0 {
-			diagnostics = append(diagnostics, "setuptools: no optional dependency groups")
+			report("setuptools", "no optional dependency groups")
 		}
 		for _, group := range sortedStringKeys(groups) {
 			read(groups[group], "tool/setuptools/dynamic/optional-dependencies/"+url.PathEscape(group), optionalGroupScope(group))
@@ -91,23 +117,44 @@ func dynamicFiles(filename, root string, fields []string, dynamic map[string]any
 	return diagnostics
 }
 
-func readDynamicFile(repo *os.Root, filename, file string, remaining int64) ([]byte, bool) {
-	if remaining <= 0 || file == "" || path.IsAbs(file) || strings.ContainsAny(filename+file, ":\\") {
-		return nil, false
+func readDynamicFile(repo *os.Root, filename, file string, remaining int64) ([]byte, string) {
+	if file == "" {
+		return nil, "empty filename"
 	}
-	name := path.Join(path.Dir(filename), file)
-	if !fs.ValidPath(name) || !fs.ValidPath(path.Clean(filename)) {
-		return nil, false
+	if filepath.IsAbs(file) || filepath.VolumeName(file) != "" {
+		return nil, "outside repository"
+	}
+	name := filepath.Join(filepath.Dir(filename), file)
+	if !filepath.IsLocal(name) {
+		return nil, "outside repository"
 	}
 	info, err := repo.Stat(name)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > remaining {
-		return nil, false
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, "file absent"
+	}
+	if errors.Is(err, fs.ErrPermission) {
+		return nil, "permission denied"
+	}
+	if err != nil {
+		return nil, "path inaccessible or outside repository"
+	}
+	if !info.Mode().IsRegular() {
+		return nil, "not a regular file"
+	}
+	if remaining <= 0 || info.Size() > remaining {
+		return nil, "byte limit reached"
 	}
 	f, err := repo.Open(name)
 	if err != nil {
-		return nil, false
+		return nil, "cannot open file"
 	}
 	defer func() { _ = f.Close() }()
 	data, err := io.ReadAll(io.LimitReader(f, remaining+1))
-	return data, err == nil && int64(len(data)) <= remaining
+	if err != nil {
+		return data, "cannot read file"
+	}
+	if int64(len(data)) > remaining {
+		return data, "byte limit reached"
+	}
+	return data, ""
 }
