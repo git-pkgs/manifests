@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"errors"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/git-pkgs/manifests/internal/core"
@@ -344,30 +346,31 @@ func (p *nebulaLockParser) Parse(filename string, content []byte) (*core.Result,
 	}
 
 	var deps []core.Dependency
-	seen := make(map[string]bool)
+	positions := make(map[string]int)
 
-	for config, entries := range lockfile {
+	for _, config := range slices.Sorted(maps.Keys(lockfile)) {
+		entries := lockfile[config]
 		isTest := strings.Contains(strings.ToLower(config), "test")
 
-		for name, entry := range entries {
-			if entry.Locked == "" || seen[name] {
+		for _, name := range slices.Sorted(maps.Keys(entries)) {
+			entry := entries[name]
+			if entry.Locked == "" {
 				continue
 			}
-			seen[name] = true
 
 			scope := core.Runtime
 			if isTest {
 				scope = core.Test
 			}
 
-			// Direct deps have "requested", transitive have "firstLevelTransitive"
 			direct := entry.Requested != ""
 
-			deps = append(deps, core.Dependency{
-				Name:    name,
-				Version: entry.Locked,
-				Scope:   scope,
-				Direct:  direct,
+			deps = core.AppendPreferredDependency(deps, positions, core.Dependency{
+				Name:        name,
+				Version:     entry.Locked,
+				Scope:       scope,
+				Direct:      direct,
+				DirectKnown: direct || len(entry.FirstLevelTransitive) > 0 || len(entry.Transitive) > 0,
 			})
 		}
 	}
@@ -378,6 +381,7 @@ func (p *nebulaLockParser) Parse(filename string, content []byte) (*core.Result,
 type nebulaLockEntry struct {
 	Locked               string   `json:"locked"`
 	Requested            string   `json:"requested"`
+	Transitive           []string `json:"transitive"`
 	FirstLevelTransitive []string `json:"firstLevelTransitive"`
 	Project              bool     `json:"project"`
 }

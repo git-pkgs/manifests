@@ -1443,3 +1443,85 @@ func TestGitmodulesPURLs(t *testing.T) {
 		}
 	}
 }
+
+func TestDependencyDirectKnown(t *testing.T) {
+	for _, tc := range []struct {
+		file, content string
+		known         bool
+	}{
+		{"elm.json", `{"type":"application","dependencies":{"direct":{"elm/browser":"1.0.2"},"indirect":{"elm/time":"1.0.0"}}}`, true},
+		{"elm/elm-package.json", "", true},
+		{"golang/go.mod", "", true},
+		{"golang/go.graph", "", true},
+		{"golang/go-resolved-dependencies.json", "", true},
+		{"golang/go.sum", "", false},
+		{"pypi/pip-inspect.deplock", "", true},
+		{"pip-inspect.deplock", `{"installed":[{"metadata":{"name":"example"}}]}`, false},
+		{"npm/npm-lockfile-version-3/package-lock.json", "", true},
+		{"package-lock.json", `{"lockfileVersion":3,"packages":{"node_modules/x":{"version":"1.0.0"}}}`, false},
+		{"npm/yarn-pnp/.pnp.cjs", "", true},
+		{"npm/bun-lockb/bun.lockb", "", true},
+		{"apm/apm.lock.yaml", "", true},
+		{"gem/Gemfile.lock", "", true},
+		{"cocoapods/Podfile.lock", "", true},
+		{"github-actions/actions.lock", "", true},
+		{"maven/gradle/dependencies.lock", "", true},
+		{"dependencies.lock", `{"runtime":{"org:lib":{"locked":"1","transitive":["org:app"]}}}`, true},
+		{"central/packages.lock.json", `{"dependencies":{"net8.0":{"Lib":{"type":"CentralTransitive","resolved":"1"}}}}`, true},
+		{"lake/lake-manifest.json", "", true},
+		{"packages.lock.json", `{"dependencies":{"net8.0":{"Example":{"type":"Transitive","resolved":"1.0"}}}}`, true},
+		{"pub/pubspec.lock", "", true},
+		{"swift/Package.resolved.2", "", false},
+	} {
+		t.Run(tc.file, func(t *testing.T) {
+			content := []byte(tc.content)
+			if len(content) == 0 {
+				var err error
+				content, err = os.ReadFile("testdata/" + tc.file)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			name := strings.TrimSuffix(filepath.Base(tc.file), ".2")
+			if name == "actions.lock" {
+				name = ".github/workflows/actions.lock"
+			}
+			result, err := Parse(name, content)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(result.Dependencies) == 0 {
+				t.Fatal("expected dependencies")
+			}
+			for _, dep := range result.Dependencies {
+				if dep.DirectKnown != tc.known || (!tc.known && dep.Direct) || (name == "elm.json" && dep.Direct != (dep.Name == "elm/browser")) {
+					t.Fatalf("unexpected relationship: %+v", dep)
+				}
+			}
+		})
+	}
+}
+
+func TestLockfilePrefersDirectDependency(t *testing.T) {
+	for file, content := range map[string]string{
+		"dependencies.lock": `{
+ "compile":{"org:lib":{"locked":"1","transitive":["org:app"]}},
+ "test":{"org:lib":{"locked":"2","requested":"2"}},
+ "testRuntime":{"org:lib":{"locked":"3","requested":"3"}}}`,
+		"packages.lock.json": `{"dependencies":{
+ "net6.0":{"Lib":{"type":"CentralTransitive","resolved":"1"}},
+ "net7.0":{"Lib":{"type":"Direct","resolved":"2"}},
+ "net8.0":{"Lib":{"type":"Direct","resolved":"3"}}}}`,
+	} {
+		t.Run(file, func(t *testing.T) {
+			result, err := Parse(file, []byte(content))
+			if err != nil {
+				t.Fatal(err)
+			}
+			deps := result.Dependencies
+			if len(deps) != 1 || !deps[0].DirectKnown || !deps[0].Direct || deps[0].Version != "2" {
+				t.Fatalf("expected first direct entry, got %+v", deps)
+			}
+		})
+	}
+}

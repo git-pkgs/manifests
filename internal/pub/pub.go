@@ -120,6 +120,7 @@ func (p *pubspecLockParser) Parse(filename string, content []byte) (*core.Result
 			Scope:       scope,
 			Integrity:   integrity,
 			Direct:      strings.HasPrefix(pkg.Dependency, "direct "),
+			DirectKnown: pkg.Dependency != "",
 			RegistryURL: registryURL,
 		})
 	}

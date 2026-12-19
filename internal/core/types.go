@@ -96,6 +96,9 @@ type Dependency struct {
 	// Integrity. Parse orders the records and drops exact duplicates.
 	Artifacts []ArtifactIntegrity `json:",omitempty"`
 	Direct    bool
+	// DirectKnown reports whether the source establishes directness. When
+	// false, Direct retains its legacy value and may be a parser default.
+	DirectKnown bool `json:",omitempty"`
 	// PURL identifies the package. Parse preserves a parser-supplied value and
 	// otherwise builds it from Ecosystem, Name and, for lockfiles and
 	// supplements, Version.

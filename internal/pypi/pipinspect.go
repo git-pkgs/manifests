@@ -22,7 +22,7 @@ type pipInspectReport struct {
 			Name    string `json:"name"`
 			Version string `json:"version"`
 		} `json:"metadata"`
-		Requested bool                 `json:"requested"`
+		Requested *bool                `json:"requested"`
 		DirectURL *pipInspectDirectURL `json:"direct_url"`
 	} `json:"installed"`
 }
@@ -54,10 +54,11 @@ func (p *pipInspectParser) Parse(filename string, content []byte) (*core.Result,
 			continue
 		}
 		dep := core.Dependency{
-			Name:    entry.Metadata.Name,
-			Version: entry.Metadata.Version,
-			Scope:   core.Runtime,
-			Direct:  entry.Requested,
+			Name:        entry.Metadata.Name,
+			Version:     entry.Metadata.Version,
+			Scope:       core.Runtime,
+			Direct:      entry.Requested != nil && *entry.Requested,
+			DirectKnown: entry.Requested != nil,
 		}
 		if direct := entry.DirectURL; direct != nil {
 			dep.Source = pipInspectSource(direct)

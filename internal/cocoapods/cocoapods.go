@@ -151,6 +151,7 @@ func (p *podfileLockParser) Parse(filename string, content []byte) (*core.Result
 			baseName = name[:idx]
 		}
 		deps[i].Direct = directDeps[name] || directDeps[baseName]
+		deps[i].DirectKnown = len(directDeps) > 0
 
 		if hash, ok := checksums[baseName]; ok {
 			deps[i].Integrity = "sha1-" + hash

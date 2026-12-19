@@ -450,6 +450,7 @@ func (p *lockParser) Parse(filename string, content []byte) (*core.Result, error
 		}
 		dep := lockDependency(entry)
 		dep.Direct = depth == 1
+		dep.DirectKnown = entry.Depth != nil
 		dep.Scope = core.Runtime
 		if entry.IsDev {
 			dep.Scope = core.Development

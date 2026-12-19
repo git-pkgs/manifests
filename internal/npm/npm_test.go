@@ -1387,7 +1387,7 @@ func TestPackageLockAliasCompactJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []core.Dependency{{
-		Name: "lodash", Version: "4.17.21", Scope: core.Runtime, Direct: true,
+		Name: "lodash", Version: "4.17.21", DirectKnown: true, Scope: core.Runtime, Direct: true,
 		RegistryURL: "https://registry.npmjs.org/lodash/-/lodash-4.17.21.tgz",
 	}}
 	if !reflect.DeepEqual(res.Dependencies, want) {
