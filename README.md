@@ -449,6 +449,7 @@ type Dependency struct {
     Integrity   string              // Opaque verification value, when available
     Artifacts   []ArtifactIntegrity // Per-file verification values, when recorded
     Direct      bool                // True if declared directly, false if transitive
+    DirectKnown bool                // Whether the source establishes directness
     PURL        string              // Package URL (pkg:ecosystem/name@version)
     Ecosystem   string              // Ecosystem name, in the same form as ParseResult.Ecosystem
     NoPURL      bool                // Source-only entry with no known package identity
@@ -458,6 +459,13 @@ type Dependency struct {
     Marker      string              // Environment marker, as written and not evaluated
 }
 ```
+
+When `DirectKnown` is true, `Direct` distinguishes direct from transitive
+dependencies. Elm, go.mod, Go module graphs and resolved dependencies, pip
+inspect, npm package locks, Yarn PnP, Bun binary locks, APM, Bundler, CocoaPods,
+GitHub Actions locks, Gradle dependency locks, Lake, NuGet and Pub can report
+this relationship. Without that evidence (for example, in go.sum or Swift
+Package.resolved), `DirectKnown` is false and `Direct` retains its previous value.
 
 `Integrity` is an opaque verification value derived from the source file. The
 digest encoding remains ecosystem-specific, and parsers may add an algorithm
@@ -863,14 +871,6 @@ const (
     Optional    Scope = "optional"
 )
 ```
-
-### Dependency directness
-
-When `Dependency.DirectKnown` is true, `Direct` distinguishes a direct
-dependency from a transitive one. Elm manifests populate this metadata.
-A false `DirectKnown` leaves the relationship unspecified, including for
-Swift `Package.resolved` pins and parsers that do not report this metadata.
-Existing callers can continue to read `Direct` as before.
 
 ## License
 

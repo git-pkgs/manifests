@@ -1445,42 +1445,57 @@ func TestGitmodulesPURLs(t *testing.T) {
 }
 
 func TestDependencyDirectKnown(t *testing.T) {
-	result, err := Parse("elm.json", []byte(`{
-		"type": "application",
-		"dependencies": {
-			"direct": {"elm/browser": "1.0.2"},
-			"indirect": {"elm/time": "1.0.0"}
-		}
-	}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := map[string]bool{"elm/browser": true, "elm/time": false}
-	for _, dep := range result.Dependencies {
-		direct, ok := want[dep.Name]
-		if !ok || !dep.DirectKnown || dep.Direct != direct {
-			t.Fatalf("unexpected Elm dependency: %+v", dep)
-		}
-		delete(want, dep.Name)
-	}
-	if len(want) != 0 {
-		t.Fatalf("missing dependencies: %v", want)
-	}
-
-	content, err := os.ReadFile("testdata/swift/Package.resolved.2")
-	if err != nil {
-		t.Fatal(err)
-	}
-	pins, err := Parse("Package.resolved", content)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(pins.Dependencies) == 0 {
-		t.Fatal("expected Swift pins")
-	}
-	for _, pin := range pins.Dependencies {
-		if pin.DirectKnown || pin.Direct {
-			t.Fatalf("unexpected relationship for Swift pin: %+v", pin)
-		}
+	for _, tc := range []struct {
+		file, content string
+		known         bool
+	}{
+		{"elm.json", `{"type":"application","dependencies":{"direct":{"elm/browser":"1.0.2"},"indirect":{"elm/time":"1.0.0"}}}`, true},
+		{"elm/elm-package.json", "", true},
+		{"golang/go.mod", "", true},
+		{"golang/go.graph", "", true},
+		{"golang/go-resolved-dependencies.json", "", true},
+		{"golang/go.sum", "", false},
+		{"pypi/pip-inspect.deplock", "", true},
+		{"pip-inspect.deplock", `{"installed":[{"metadata":{"name":"example"}}]}`, false},
+		{"npm/npm-lockfile-version-3/package-lock.json", "", true},
+		{"package-lock.json", `{"lockfileVersion":3,"packages":{"node_modules/x":{"version":"1.0.0"}}}`, false},
+		{"npm/yarn-pnp/.pnp.cjs", "", true},
+		{"npm/bun-lockb/bun.lockb", "", true},
+		{"apm/apm.lock.yaml", "", true},
+		{"gem/Gemfile.lock", "", true},
+		{"cocoapods/Podfile.lock", "", true},
+		{"github-actions/actions.lock", "", true},
+		{"maven/gradle/dependencies.lock", "", true},
+		{"lake/lake-manifest.json", "", true},
+		{"packages.lock.json", `{"dependencies":{"net8.0":{"Example":{"type":"Transitive","resolved":"1.0"}}}}`, true},
+		{"pub/pubspec.lock", "", true},
+		{"swift/Package.resolved.2", "", false},
+	} {
+		t.Run(tc.file, func(t *testing.T) {
+			content := []byte(tc.content)
+			if len(content) == 0 {
+				var err error
+				content, err = os.ReadFile("testdata/" + tc.file)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			name := strings.TrimSuffix(filepath.Base(tc.file), ".2")
+			if name == "actions.lock" {
+				name = ".github/workflows/actions.lock"
+			}
+			result, err := Parse(name, content)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(result.Dependencies) == 0 {
+				t.Fatal("expected dependencies")
+			}
+			for _, dep := range result.Dependencies {
+				if dep.DirectKnown != tc.known || (!tc.known && dep.Direct) || (name == "elm.json" && dep.Direct != (dep.Name == "elm/browser")) {
+					t.Fatalf("unexpected relationship: %+v", dep)
+				}
+			}
+		})
 	}
 }

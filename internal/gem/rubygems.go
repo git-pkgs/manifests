@@ -344,6 +344,7 @@ func collectDirectDep(trimmed string, directDeps map[string]bool) {
 func applyDirectAndChecksums(deps []core.Dependency, keys []gemDepKey, directDeps map[string]bool, checksums map[gemDepKey]string) {
 	for i := range deps {
 		deps[i].Direct = directDeps[deps[i].Name]
+		deps[i].DirectKnown = len(directDeps) > 0
 		if hash, ok := checksums[keys[i]]; ok {
 			deps[i].Integrity = "sha256-" + hash
 		}

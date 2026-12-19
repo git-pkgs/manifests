@@ -581,11 +581,12 @@ func (p *packagesLockParser) Parse(filename string, content []byte) (*core.Resul
 			direct := pkg.Type == "Direct"
 
 			deps = append(deps, core.Dependency{
-				Name:      name,
-				Version:   pkg.Resolved,
-				Scope:     core.Runtime,
-				Integrity: nugetSHA512Integrity(pkg.ContentHash),
-				Direct:    direct,
+				Name:        name,
+				Version:     pkg.Resolved,
+				Scope:       core.Runtime,
+				Integrity:   nugetSHA512Integrity(pkg.ContentHash),
+				Direct:      direct,
+				DirectKnown: direct || pkg.Type == "Transitive",
 			})
 		}
 	}

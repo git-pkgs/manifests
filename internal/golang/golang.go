@@ -310,10 +310,11 @@ func newRequireDep(name, version, rawLine string, tools map[string]bool) core.De
 		scope = core.Development
 	}
 	return core.Dependency{
-		Name:    name,
-		Version: version,
-		Scope:   scope,
-		Direct:  direct,
+		Name:        name,
+		Version:     version,
+		Scope:       scope,
+		Direct:      direct,
+		DirectKnown: true,
 	}
 }
 
@@ -462,10 +463,11 @@ func (p *goGraphParser) Parse(filename string, content []byte) (*core.Result, er
 		seen[name] = true
 
 		deps = append(deps, core.Dependency{
-			Name:    name,
-			Version: version,
-			Scope:   core.Runtime,
-			Direct:  directDeps[name],
+			Name:        name,
+			Version:     version,
+			Scope:       core.Runtime,
+			Direct:      directDeps[name],
+			DirectKnown: len(directDeps) > 0,
 		})
 	}
 

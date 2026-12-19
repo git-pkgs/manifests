@@ -320,6 +320,7 @@ func (l *bunLockb) packageDependencies() []core.Dependency {
 			dep.Scope = core.Runtime
 		}
 		dep.Direct = direct[id]
+		dep.DirectKnown = true
 		deps = append(deps, dep)
 	}
 	return deps

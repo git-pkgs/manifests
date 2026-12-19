@@ -22,24 +22,24 @@ func TestBunLockb(t *testing.T) {
 	registry := "https://registry.npmjs.org/"
 	// The root, the util workspace and the file: package are skipped.
 	want := []core.Dependency{
-		{Name: "react", Version: "19.0.0-rc.1", Scope: core.Runtime, Direct: true, RegistryURL: registry + "react/-/react-19.0.0-rc.1.tgz",
+		{Name: "react", Version: "19.0.0-rc.1", DirectKnown: true, Scope: core.Runtime, Direct: true, RegistryURL: registry + "react/-/react-19.0.0-rc.1.tgz",
 			Integrity: "sha512-NZKln+uyPuyHchzP07I6GGYFxdAoaKhehgpCa3ltJGzwE31OYumLeshGaitA1R/fS5d9D2qpZVwTFAr6zCLM9w=="},
-		{Name: "ms", Scope: core.Runtime, Direct: true, Source: core.Source{Kind: core.SourceURL, Value: registry + "ms/-/ms-2.1.3.tgz"}},
-		{Name: "isarray", Scope: core.Runtime, Direct: true, Source: core.Source{Kind: core.SourceGitHub, Value: "juliangruber/isarray", Ref: "a63f292"}},
-		{Name: "is-plain-obj", Scope: core.Runtime, Direct: true, Source: core.Source{Kind: core.SourceGitHub, Value: "sindresorhus/is-plain-obj", Ref: "3b33a59"}},
-		{Name: "is-number", Version: "7.0.0", Scope: core.Runtime, Direct: true, RegistryURL: registry + "is-number/-/is-number-7.0.0.tgz",
+		{Name: "ms", DirectKnown: true, Scope: core.Runtime, Direct: true, Source: core.Source{Kind: core.SourceURL, Value: registry + "ms/-/ms-2.1.3.tgz"}},
+		{Name: "isarray", DirectKnown: true, Scope: core.Runtime, Direct: true, Source: core.Source{Kind: core.SourceGitHub, Value: "juliangruber/isarray", Ref: "a63f292"}},
+		{Name: "is-plain-obj", DirectKnown: true, Scope: core.Runtime, Direct: true, Source: core.Source{Kind: core.SourceGitHub, Value: "sindresorhus/is-plain-obj", Ref: "3b33a59"}},
+		{Name: "is-number", Version: "7.0.0", DirectKnown: true, Scope: core.Runtime, Direct: true, RegistryURL: registry + "is-number/-/is-number-7.0.0.tgz",
 			Integrity: "sha512-41Cifkg6e8TylSpdtTpeLVMqvSBEVzTttHvERD741+pnZ8ANv0004MRL43QKPDlK9cGvNp6NZWZUBlbGXYxxng=="},
-		{Name: "@sindresorhus/is", Version: "4.6.0", Scope: core.Runtime, Direct: true, RegistryURL: registry + "@sindresorhus/is/-/is-4.6.0.tgz",
+		{Name: "@sindresorhus/is", Version: "4.6.0", DirectKnown: true, Scope: core.Runtime, Direct: true, RegistryURL: registry + "@sindresorhus/is/-/is-4.6.0.tgz",
 			Integrity: "sha512-t09vSN3MdfsyCHoFcTRCH/iUtG7OJ0CsjzB8cjAmKc/va/kIgeDI/TxsigdncE/4be734m0cvIYwNaV4i2XqAw=="},
-		{Name: "left-pad", Version: "1.3.0", Scope: core.Development, Direct: true, RegistryURL: registry + "left-pad/-/left-pad-1.3.0.tgz",
+		{Name: "left-pad", Version: "1.3.0", DirectKnown: true, Scope: core.Development, Direct: true, RegistryURL: registry + "left-pad/-/left-pad-1.3.0.tgz",
 			Integrity: "sha512-XI5MPzVNApjAyhQzphX8BkmKsKUxD4LdyK24iZeQGinBN9yTQT3bFlCBy/aVx2HrNcqQGsdot8ghrjyrvMCoEA=="},
-		{Name: "is-odd", Version: "3.0.1", Scope: core.Optional, Direct: true, RegistryURL: registry + "is-odd/-/is-odd-3.0.1.tgz",
+		{Name: "is-odd", Version: "3.0.1", DirectKnown: true, Scope: core.Optional, Direct: true, RegistryURL: registry + "is-odd/-/is-odd-3.0.1.tgz",
 			Integrity: "sha512-CQpnWPrDwmP1+SMHXZhtLtJv90yiyVfluGsX5iNCVkrhQtU3TQHsUWPG9wkdk9Lgd5yNpAg9jQEo90CBaXgWMA=="},
 		// Only reached through the optional is-odd.
-		{Name: "is-number", Version: "6.0.0", Scope: core.Optional, RegistryURL: registry + "is-number/-/is-number-6.0.0.tgz",
+		{Name: "is-number", Version: "6.0.0", DirectKnown: true, Scope: core.Optional, RegistryURL: registry + "is-number/-/is-number-6.0.0.tgz",
 			Integrity: "sha512-Wu1VHeILBK8KAWJUAiSZQX94GmOE45Rg6/538fKwiloUu21KncEkYGPqob2oSZ5mUT73vLGrHQjKw3KMPwfDzg=="},
 		// A dependency of the util workspace.
-		{Name: "escape-string-regexp", Version: "4.0.0", Scope: core.Runtime, Direct: true, RegistryURL: registry + "escape-string-regexp/-/escape-string-regexp-4.0.0.tgz",
+		{Name: "escape-string-regexp", Version: "4.0.0", DirectKnown: true, Scope: core.Runtime, Direct: true, RegistryURL: registry + "escape-string-regexp/-/escape-string-regexp-4.0.0.tgz",
 			Integrity: "sha512-TtpcNJ3XAzx3Gq8sWRzJaVajRs0uVxA2YAkdb1jm2YkPz4G6egUFAyA3n5vtEIZefPk5Wa4UXbKuS5fKkJWdgA=="},
 	}
 	if !reflect.DeepEqual(res.Dependencies, want) {
@@ -136,10 +136,10 @@ func TestBunLockbResolutions(t *testing.T) {
 	b.pkg("semver-tags", bunResolutionNpm, npm)
 	want := []core.Dependency{
 		// Reachable through the runtime dependency other, so not development.
-		{Name: "a-long-library-name", Scope: core.Runtime, Direct: true,
+		{Name: "a-long-library-name", DirectKnown: true, Scope: core.Runtime, Direct: true,
 			Source: core.Source{Kind: core.SourceGit, Value: "https://git.example.com/team/lib.git", Ref: "0123456789abcdef0123456789abcdef01234567"}},
-		{Name: "other", Scope: core.Runtime, Direct: true, Source: core.Source{Kind: core.SourceGit, Value: "https://git.example.com/team/other.git", Ref: "main"}},
-		{Name: "semver-tags", Version: "1.2.3-beta.1+build.5", Scope: core.Runtime, Direct: true},
+		{Name: "other", DirectKnown: true, Scope: core.Runtime, Direct: true, Source: core.Source{Kind: core.SourceGit, Value: "https://git.example.com/team/other.git", Ref: "main"}},
+		{Name: "semver-tags", Version: "1.2.3-beta.1+build.5", DirectKnown: true, Scope: core.Runtime, Direct: true},
 	}
 	for _, fields := range []int{8, 7} {
 		res, err := (&bunLockbParser{}).Parse("bun.lockb", b.bytes(fields))

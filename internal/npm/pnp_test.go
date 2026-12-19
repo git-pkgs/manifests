@@ -22,16 +22,16 @@ func TestYarnPnp(t *testing.T) {
 	pem := core.Source{Kind: core.SourceGit, Value: "https://github.com/dexus/pem.git", Ref: "71dae3346801dafb5a8bcebcd4c7267fd182666f"}
 	leftPad := core.Source{Kind: core.SourceURL, Value: "https://registry.example.com/left-pad/-/left-pad-1.3.0.tgz"}
 	want := []core.Dependency{
-		{Name: "esbuild-wasm", Version: "0.23.0", Scope: core.Runtime, Direct: true},
-		{Name: "js-tokens", Version: "4.0.0", Scope: core.Runtime},
-		{Name: "left-pad", Scope: core.Runtime, Direct: true, Source: leftPad},
-		{Name: "lodash", Version: "4.17.21", Scope: core.Runtime, Direct: true},
-		{Name: "loose-envify", Version: "1.4.0", Scope: core.Runtime},
-		{Name: "pem", Scope: core.Runtime, Direct: true, Source: pem},
-		{Name: "react", Version: "18.2.0", Scope: core.Runtime},
-		{Name: "react-dom", Version: "18.2.0", Scope: core.Runtime, Direct: true},
-		{Name: "scheduler", Version: "0.23.0", Scope: core.Runtime},
-		{Name: "typescript", Version: "5.4.5", Scope: core.Runtime, Direct: true},
+		{Name: "esbuild-wasm", Version: "0.23.0", DirectKnown: true, Scope: core.Runtime, Direct: true},
+		{Name: "js-tokens", Version: "4.0.0", DirectKnown: true, Scope: core.Runtime},
+		{Name: "left-pad", DirectKnown: true, Scope: core.Runtime, Direct: true, Source: leftPad},
+		{Name: "lodash", Version: "4.17.21", DirectKnown: true, Scope: core.Runtime, Direct: true},
+		{Name: "loose-envify", Version: "1.4.0", DirectKnown: true, Scope: core.Runtime},
+		{Name: "pem", DirectKnown: true, Scope: core.Runtime, Direct: true, Source: pem},
+		{Name: "react", Version: "18.2.0", DirectKnown: true, Scope: core.Runtime},
+		{Name: "react-dom", Version: "18.2.0", DirectKnown: true, Scope: core.Runtime, Direct: true},
+		{Name: "scheduler", Version: "0.23.0", DirectKnown: true, Scope: core.Runtime},
+		{Name: "typescript", Version: "5.4.5", DirectKnown: true, Scope: core.Runtime, Direct: true},
 	}
 	if !reflect.DeepEqual(res.Dependencies, want) {
 		t.Errorf("dependencies =\n%+v\nwant\n%+v", res.Dependencies, want)
@@ -81,7 +81,7 @@ func TestYarnPnpLayouts(t *testing.T) {
 		"yarn 4 .pnp.cjs":   "const RAW_RUNTIME_STATE =\n'" + literal + "';\n",
 		".pnp.data.json":    pnpTestState + "\n",
 	}
-	want := []core.Dependency{{Name: "it's", Version: "1.0.0", Scope: core.Runtime, Direct: true}}
+	want := []core.Dependency{{Name: "it's", Version: "1.0.0", DirectKnown: true, Scope: core.Runtime, Direct: true}}
 	for name, content := range files {
 		res, err := (&yarnPnpParser{}).Parse(".pnp.cjs", []byte(content))
 		if err != nil {

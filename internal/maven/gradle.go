@@ -364,10 +364,11 @@ func (p *nebulaLockParser) Parse(filename string, content []byte) (*core.Result,
 			direct := entry.Requested != ""
 
 			deps = append(deps, core.Dependency{
-				Name:    name,
-				Version: entry.Locked,
-				Scope:   scope,
-				Direct:  direct,
+				Name:        name,
+				Version:     entry.Locked,
+				Scope:       scope,
+				Direct:      direct,
+				DirectKnown: direct || len(entry.FirstLevelTransitive) > 0,
 			})
 		}
 	}

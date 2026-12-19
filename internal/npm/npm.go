@@ -492,6 +492,7 @@ func (e *packageLockEntry) toDependency(directDependencies map[string]bool) (cor
 		Scope:       scope,
 		Integrity:   e.Integrity,
 		Direct:      direct,
+		DirectKnown: directDependencies != nil,
 		RegistryURL: e.Resolved,
 	}, true
 }

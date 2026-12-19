@@ -229,6 +229,7 @@ func pnpDependencies(packages []pnpPackage) []core.Dependency {
 		}
 		seen[key] = true
 		dep.Direct = direct[key]
+		dep.DirectKnown = len(direct) > 0
 		deps = append(deps, dep)
 	}
 	return deps
