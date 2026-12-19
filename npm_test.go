@@ -387,42 +387,130 @@ func TestNPMV1LockfilePackagesDependency(t *testing.T) {
 	}
 }
 
-func TestNPMV1LockfileGitDependencies(t *testing.T) {
-	const branchCommit = "89abcdef0123456789abcdef0123456789abcdef"
-	const urlCommit = "0011223344556677889900112233445566778899"
-	want := []Dependency{
-		{
-			Name: "archive", Version: "https://example.org/archive.tgz#fragment", Scope: Development, Ecosystem: "npm",
-			PURL: "pkg:npm/archive@https:%2F%2Fexample.org%2Farchive.tgz%23fragment",
-		},
-		{
-			Name: "branch-dep", Version: branchCommit, Scope: Runtime, Ecosystem: "npm",
-			RegistryURL: "github:owner/branch-dep",
-			PURL:        "pkg:npm/branch-dep@" + branchCommit + "?repository_url=github:owner%2Fbranch-dep",
-		},
-		{
-			Name: "giturl-dep", Version: urlCommit, Scope: Runtime, Ecosystem: "npm",
-			RegistryURL: "git+https://github.com/owner/giturl-dep.git",
-			PURL:        "pkg:npm/giturl-dep@" + urlCommit + "?repository_url=git%2Bhttps:%2F%2Fgithub.com%2Fowner%2Fgiturl-dep.git",
-		},
-		{
-			Name: "lodash", Version: "4.17.21", Scope: Runtime, Ecosystem: "npm",
-			RegistryURL: "https://registry.npmjs.org/lodash/-/lodash-4.17.21.tgz",
-			PURL:        "pkg:npm/lodash@4.17.21",
-		},
+const (
+	npmGitBranchCommit = "89abcdef0123456789abcdef0123456789abcdef"
+	npmGitURLCommit    = "0011223344556677889900112233445566778899"
+	npmGitSSHCommit    = "fedcba9876543210fedcba9876543210fedcba98"
+	npmGitURLRepo      = "git+https://github.com/owner/giturl-dep.git"
+	npmGitSSHRepo      = "git+ssh://git@github.com/owner/ssh-dep.git"
+	npmGitURLQualifier = "?vcs_url=git%2Bhttps:%2F%2Fgithub.com%2Fowner%2Fgiturl-dep.git%40" + npmGitURLCommit
+	npmGitSSHQualifier = "?vcs_url=git%2Bssh:%2F%2Fgit%40github.com%2Fowner%2Fssh-dep.git%40" + npmGitSSHCommit
+)
+
+func npmGitPrivateDependency(direct bool) Dependency {
+	return Dependency{
+		Name: "private-dep", Version: "1.0.0", Scope: Runtime, Ecosystem: "npm", Direct: direct,
+		RegistryURL: "https://npm.example.com/private-dep/-/private-dep-1.0.0.tgz",
+		PURL:        "pkg:npm/private-dep@1.0.0?repository_url=https:%2F%2Fnpm.example.com",
 	}
-	for _, filename := range []string{"package-lock.json", "npm-shrinkwrap.json"} {
-		t.Run(filename, func(t *testing.T) {
-			result := parseFixture(t, "testdata/npm/npm-lockfile-v1-git/package-lock.json", filename)
-			got := sortedDependencies(result.Dependencies)
-			if len(got) != len(want) {
-				t.Fatalf("got %d dependencies, want %d", len(got), len(want))
+}
+
+func TestNPMLockfileGitDependencies(t *testing.T) {
+	lodash := Dependency{
+		Name: "lodash", Version: "4.17.21", Scope: Runtime, Ecosystem: "npm",
+		RegistryURL: "https://registry.npmjs.org/lodash/-/lodash-4.17.21.tgz",
+		PURL:        "pkg:npm/lodash@4.17.21",
+	}
+	tests := []struct {
+		fixture string
+		want    []Dependency
+	}{
+		{"testdata/npm/npm-lockfile-v1-git/package-lock.json", []Dependency{
+			{
+				Name: "archive", Scope: Development, Ecosystem: "npm",
+				Source: Source{Kind: SourceURL, Value: "https://example.org/archive.tgz#fragment"},
+				PURL:   "pkg:npm/archive?download_url=https:%2F%2Fexample.org%2Farchive.tgz%23fragment",
+			},
+			{
+				Name: "branch-dep", Scope: Runtime, Ecosystem: "npm",
+				Source: Source{Kind: SourceGitHub, Value: "owner/branch-dep", Ref: npmGitBranchCommit},
+				PURL:   "pkg:npm/branch-dep?vcs_url=git%2Bhttps:%2F%2Fgithub.com%2Fowner%2Fbranch-dep.git%40" + npmGitBranchCommit,
+			},
+			{
+				Name: "giturl-dep", Scope: Runtime, Ecosystem: "npm",
+				Source: Source{Kind: SourceGit, Value: npmGitURLRepo, Ref: npmGitURLCommit},
+				PURL:   "pkg:npm/giturl-dep" + npmGitURLQualifier,
+			},
+			lodash,
+			npmGitPrivateDependency(false),
+			{
+				Name: "ssh-dep", Scope: Runtime, Ecosystem: "npm",
+				Source: Source{Kind: SourceGit, Value: npmGitSSHRepo, Ref: npmGitSSHCommit},
+				PURL:   "pkg:npm/ssh-dep" + npmGitSSHQualifier,
+			},
+		}},
+		{"testdata/npm/npm-lockfile-v3-git/package-lock.json", []Dependency{
+			{
+				Name: "giturl-dep", Version: "3.0.1", Scope: Runtime, Ecosystem: "npm",
+				Source: Source{Kind: SourceGit, Value: npmGitURLRepo, Ref: npmGitURLCommit},
+				PURL:   "pkg:npm/giturl-dep@3.0.1" + npmGitURLQualifier,
+			},
+			lodash,
+			npmGitPrivateDependency(true),
+			{
+				Name: "ssh-dep", Version: "1.2.3", Scope: Runtime, Ecosystem: "npm", Direct: true,
+				Source: Source{Kind: SourceGit, Value: npmGitSSHRepo, Ref: npmGitSSHCommit},
+				PURL:   "pkg:npm/ssh-dep@1.2.3" + npmGitSSHQualifier,
+			},
+			{
+				Name: "unversioned-dep", Scope: Runtime, Ecosystem: "npm",
+				Source: Source{Kind: SourceGit, Value: "git+ssh://git@github.com/owner/unversioned-dep.git", Ref: npmGitBranchCommit},
+				PURL:   "pkg:npm/unversioned-dep?vcs_url=git%2Bssh:%2F%2Fgit%40github.com%2Fowner%2Funversioned-dep.git%40" + npmGitBranchCommit,
+			},
+		}},
+	}
+	for _, test := range tests {
+		for _, filename := range []string{"package-lock.json", "npm-shrinkwrap.json"} {
+			t.Run(test.fixture+" as "+filename, func(t *testing.T) {
+				result := parseFixture(t, test.fixture, filename)
+				assertNPMDependencies(t, result.Dependencies, test.want)
+			})
+		}
+		t.Run(test.fixture+" compacted", func(t *testing.T) {
+			content, err := os.ReadFile(test.fixture)
+			if err != nil {
+				t.Fatal(err)
 			}
-			for i, dep := range got {
-				if !reflect.DeepEqual(dep, want[i]) {
-					t.Errorf("dependency = %+v, want %+v", dep, want[i])
-				}
+			var compact bytes.Buffer
+			if err := json.Compact(&compact, content); err != nil {
+				t.Fatal(err)
 			}
+			result, err := Parse("package-lock.json", compact.Bytes())
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertNPMDependencies(t, result.Dependencies, test.want)
 		})
+	}
+}
+
+func TestNPMLsGitDependencies(t *testing.T) {
+	result, err := Parse("npm-ls.json", []byte(`{"name": "example", "dependencies": {
+		"ssh-dep": {"version": "1.2.3", "resolved": "`+npmGitSSHRepo+`#`+npmGitSSHCommit+`"},
+		"private-dep": {"version": "1.0.0", "resolved": "https://user:s3cret@npm.example.com/private-dep/-/private-dep-1.0.0.tgz"}
+	}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertNPMDependencies(t, result.Dependencies, []Dependency{
+		npmGitPrivateDependency(false),
+		{
+			Name: "ssh-dep", Version: "1.2.3", Scope: Runtime, Ecosystem: "npm",
+			Source: Source{Kind: SourceGit, Value: npmGitSSHRepo, Ref: npmGitSSHCommit},
+			PURL:   "pkg:npm/ssh-dep@1.2.3" + npmGitSSHQualifier,
+		},
+	})
+}
+
+func assertNPMDependencies(t *testing.T, dependencies, want []Dependency) {
+	t.Helper()
+	got := sortedDependencies(dependencies)
+	if len(got) != len(want) {
+		t.Fatalf("got %d dependencies, want %d", len(got), len(want))
+	}
+	for i, dep := range got {
+		if !reflect.DeepEqual(dep, want[i]) {
+			t.Errorf("dependency = %+v, want %+v", dep, want[i])
+		}
 	}
 }
