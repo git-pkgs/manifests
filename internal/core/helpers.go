@@ -118,6 +118,7 @@ func ParseDockerImage(image string) (name, version string) {
 // without a git+ prefix. The userinfo of an ssh URL is its login name, so
 // other schemes are returned as written.
 func WithoutHTTPCredentials(raw string) string {
+	raw = strings.TrimSpace(raw)
 	scheme, _, ok := strings.Cut(raw, "://")
 	if !ok {
 		return raw

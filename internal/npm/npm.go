@@ -537,7 +537,7 @@ func npmLockGitSource(locator string) (core.Source, bool) {
 }
 
 // setNpmLockSource records where a lockfile entry was resolved from: a Git
-// repository as its Source, anything else as its RegistryURL.
+// repository or a tarball URL as its Source, a registry as its RegistryURL.
 func setNpmLockSource(dep *core.Dependency, resolved string) {
 	source, ok := npmLockGitSource(resolved)
 	if ok {
@@ -546,22 +546,35 @@ func setNpmLockSource(dep *core.Dependency, resolved string) {
 		return
 	}
 	dep.RegistryURL = core.WithoutHTTPCredentials(resolved)
-	// The purl names the registry, which the tarball URL only contains.
-	if registry, ok := npmTarballRegistry(dep.Name, dep.RegistryURL); ok && purl.IsNonDefaultRegistry("npm", registry) {
+	registry, ok := npmTarballRegistry(dep.Name, dep.RegistryURL)
+	switch {
+	case ok && purl.IsNonDefaultRegistry("npm", registry):
+		// The purl names the registry, which the tarball URL only contains.
 		dep.PURL = purl.BuildPURLString("npm", dep.Name, dep.Version, registry)
+	case !ok && npmDependencySource(dep.RegistryURL).Kind == core.SourceURL && purl.IsNonDefaultRegistry("npm", dep.RegistryURL):
+		dep.Source = core.Source{Kind: core.SourceURL, Value: dep.RegistryURL}
+		dep.PURL = npmQualifiedPURL(*dep, "download_url", dep.RegistryURL)
+		dep.RegistryURL = ""
 	}
 }
 
 // npmTarballRegistry returns the registry a tarball was downloaded from, for
-// URLs in the <registry>/<name>/-/<file> layout npm registries serve.
+// URLs in the <registry>/<name>/-/<file> layout npm registries serve and the
+// <registry>/download/<name>/<version>/<hash> layout of GitHub Packages.
 func npmTarballRegistry(name, tarball string) (string, bool) {
-	prefix, _, ok := strings.Cut(tarball, "/-/")
-	if !ok {
-		return "", false
+	names := []string{name, strings.Replace(name, "/", "%2f", 1), strings.Replace(name, "/", "%2F", 1)}
+	if prefix, _, ok := strings.Cut(tarball, "/-/"); ok {
+		for _, escaped := range names {
+			if registry, ok := strings.CutSuffix(prefix, "/"+escaped); ok {
+				return registry, true
+			}
+		}
 	}
-	for _, escaped := range []string{name, strings.Replace(name, "/", "%2f", 1), strings.Replace(name, "/", "%2F", 1)} {
-		if registry, ok := strings.CutSuffix(prefix, "/"+escaped); ok {
-			return registry, true
+	// GitHub Packages keeps the case the package was published under.
+	lower := strings.ToLower(tarball)
+	for _, escaped := range names {
+		if i := strings.Index(lower, "/download/"+strings.ToLower(escaped)+"/"); i >= 0 {
+			return tarball[:i], true
 		}
 	}
 	return "", false

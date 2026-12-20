@@ -411,6 +411,10 @@ func TestNPMLockfileGitDependencies(t *testing.T) {
 		RegistryURL: "https://registry.npmjs.org/lodash/-/lodash-4.17.21.tgz",
 		PURL:        "pkg:npm/lodash@4.17.21",
 	}
+	known := func(dep Dependency) Dependency {
+		dep.DirectKnown = true
+		return dep
+	}
 	tests := []struct {
 		fixture string
 		want    []Dependency
@@ -441,19 +445,34 @@ func TestNPMLockfileGitDependencies(t *testing.T) {
 		}},
 		{"testdata/npm/npm-lockfile-v3-git/package-lock.json", []Dependency{
 			{
-				Name: "giturl-dep", Version: "3.0.1", Scope: Runtime, Ecosystem: "npm",
+				Name: "@Owner/packages-dep", Version: "1.0.0", Scope: Runtime, Ecosystem: "npm", DirectKnown: true,
+				RegistryURL: "https://npm.pkg.github.com/download/@Owner/packages-dep/1.0.0/5e203fd931ddc7f1f1cc29538865e7bd81b9aed3",
+				PURL:        "pkg:npm/%40Owner/packages-dep@1.0.0?repository_url=https:%2F%2Fnpm.pkg.github.com",
+			},
+			{
+				Name: "archive", Version: "2.0.0", Scope: Runtime, Ecosystem: "npm", DirectKnown: true,
+				Source: Source{Kind: SourceURL, Value: "https://example.org/archive.tgz"},
+				PURL:   "pkg:npm/archive@2.0.0?download_url=https:%2F%2Fexample.org%2Farchive.tgz",
+			},
+			{
+				Name: "giturl-dep", Version: "3.0.1", Scope: Runtime, Ecosystem: "npm", DirectKnown: true,
 				Source: Source{Kind: SourceGit, Value: npmGitURLRepo, Ref: npmGitURLCommit},
 				PURL:   "pkg:npm/giturl-dep@3.0.1" + npmGitURLQualifier,
 			},
-			lodash,
-			npmGitPrivateDependency(true),
+			known(lodash),
 			{
-				Name: "ssh-dep", Version: "1.2.3", Scope: Runtime, Ecosystem: "npm", Direct: true,
+				Name: "padded-dep", Version: "1.0.0", Scope: Runtime, Ecosystem: "npm", DirectKnown: true,
+				RegistryURL: "https://npm.example.com/padded-dep/-/padded-dep-1.0.0.tgz",
+				PURL:        "pkg:npm/padded-dep@1.0.0?repository_url=https:%2F%2Fnpm.example.com",
+			},
+			known(npmGitPrivateDependency(true)),
+			{
+				Name: "ssh-dep", Version: "1.2.3", Scope: Runtime, Ecosystem: "npm", Direct: true, DirectKnown: true,
 				Source: Source{Kind: SourceGit, Value: npmGitSSHRepo, Ref: npmGitSSHCommit},
 				PURL:   "pkg:npm/ssh-dep@1.2.3" + npmGitSSHQualifier,
 			},
 			{
-				Name: "unversioned-dep", Scope: Runtime, Ecosystem: "npm",
+				Name: "unversioned-dep", Scope: Runtime, Ecosystem: "npm", DirectKnown: true,
 				Source: Source{Kind: SourceGit, Value: "git+ssh://git@github.com/owner/unversioned-dep.git", Ref: npmGitBranchCommit},
 				PURL:   "pkg:npm/unversioned-dep?vcs_url=git%2Bssh:%2F%2Fgit%40github.com%2Fowner%2Funversioned-dep.git%40" + npmGitBranchCommit,
 			},
