@@ -417,6 +417,14 @@ func appendPackageLockV1(result []core.Dependency, deps map[string]packageLockDe
 	for installName, dep := range deps {
 		// A v1 alias keeps the real package in its version: "npm:lodash@4.17.21".
 		name, version := parseNpmAlias(installName, dep.Version)
+		registryURL := dep.Resolved
+		// For Git dependencies v1 stores the resolved repository#commit in version.
+		if repo, commit, _ := strings.Cut(version, "#"); commit != "" {
+			switch npmDependencySource(repo).Kind {
+			case core.SourceGit, core.SourceGitHub:
+				registryURL, version = repo, commit
+			}
+		}
 		scope := core.Runtime
 		if dep.Dev {
 			scope = core.Development
@@ -430,7 +438,7 @@ func appendPackageLockV1(result []core.Dependency, deps map[string]packageLockDe
 			Scope:       scope,
 			Integrity:   dep.Integrity,
 			Direct:      false,
-			RegistryURL: dep.Resolved,
+			RegistryURL: registryURL,
 		})
 
 		if len(dep.Dependencies) > 0 {

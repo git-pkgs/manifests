@@ -82,6 +82,20 @@ type Link struct {
 	URL   string
 }
 
+// DependencyRequest records a constraint explicitly resolved to a lockfile entry.
+type DependencyRequest struct {
+	// Name is the requested name, which may be an alias.
+	Name string
+	// Constraint is the original version specifier.
+	Constraint string
+	// Importer is the project path as written in the lockfile.
+	Importer string
+	// Scope is the importer's dependency group.
+	Scope Scope
+	// Location identifies the request within the lockfile.
+	Location string
+}
+
 // Dependency represents a parsed dependency from a manifest or lockfile.
 type Dependency struct {
 	Name    string
@@ -95,7 +109,9 @@ type Dependency struct {
 	// source records them separately. It is optional and independent of
 	// Integrity. Parse orders the records and drops exact duplicates.
 	Artifacts []ArtifactIntegrity `json:",omitempty"`
-	Direct    bool
+	// Requests lists explicit constraints selecting this record in source order.
+	Requests []DependencyRequest `json:",omitempty"`
+	Direct   bool
 	// DirectKnown reports whether the source establishes directness. When
 	// false, Direct retains its legacy value and may be a parser default.
 	DirectKnown bool `json:",omitempty"`
@@ -219,6 +235,12 @@ type Requirement struct {
 	Constraint string
 }
 
+// Diagnostic describes a problem encountered during partial extraction.
+type Diagnostic struct {
+	Location string
+	Message  string
+}
+
 // Result is the output of a single parser.
 type Result struct {
 	// Name is the package's own name as declared in the manifest, when
@@ -253,6 +275,8 @@ type Result struct {
 	Publication Publication
 	// Metadata holds descriptive package fields.
 	Metadata Metadata
+	// Diagnostics reports incomplete extraction.
+	Diagnostics []Diagnostic
 }
 
 // Parser is the interface implemented by all manifest parsers.

@@ -37,6 +37,10 @@ type (
 // values cannot be compared with == or used as map keys.
 type Dependency = core.Dependency
 
+// DependencyRequest records the name, constraint and source location of a
+// request that explicitly selected a lockfile dependency.
+type DependencyRequest = core.DependencyRequest
+
 // ArtifactIntegrity is a verification value for one file of a dependency's
 // package version, such as its package archive or its manifest.
 type ArtifactIntegrity = core.ArtifactIntegrity
@@ -106,6 +110,9 @@ const (
 // Requirement is a declared runtime, toolchain, package manager, or language edition constraint.
 type Requirement = core.Requirement
 
+// Diagnostic identifies a location and the reason extraction was incomplete.
+type Diagnostic = core.Diagnostic
+
 // ParseResult contains the parsed dependencies from a manifest or lockfile.
 // Before v1, callers constructing values should use keyed fields so additive
 // metadata fields remain source-compatible.
@@ -156,16 +163,15 @@ type ParseResult struct {
 	// Metadata holds descriptive package fields such as the description,
 	// keywords and declared URLs.
 	Metadata Metadata
+	// Diagnostics reports incomplete extraction.
+	Diagnostics []Diagnostic
 }
 
 // Options configures Parse.
 type Options struct {
-	// FSRoot, when non-empty, allows parsers that consult neighbouring
-	// files on disk (currently only pom.xml, for parent <relativePath>
-	// resolution) to do so within this directory. Paths outside it are
-	// refused. When empty, parsing is a pure function of content and no
-	// filesystem access occurs; this is the safe choice for untrusted
-	// input.
+	// FSRoot confines reads of Maven parent POMs and setuptools requirements.
+	// Pass an absolute or working-directory-relative manifest filename.
+	// Leave empty to parse content without filesystem access.
 	FSRoot string
 }
 
@@ -238,6 +244,7 @@ func Parse(filename string, content []byte, opts ...Options) (*ParseResult, erro
 		Scripts:      res.Scripts,
 		Publication:  res.Publication,
 		Metadata:     res.Metadata,
+		Diagnostics:  res.Diagnostics,
 	}, nil
 }
 

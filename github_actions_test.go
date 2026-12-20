@@ -93,3 +93,38 @@ func TestGitHubActionsDockerReferences(t *testing.T) {
 		t.Errorf("missing versions: %+v", want)
 	}
 }
+
+func TestCompositeAction(t *testing.T) {
+	for _, file := range []string{"action.yml", ".github/actions/build/action.yaml"} {
+		if ecosystem, kind, ok := Identify(file); !ok || ecosystem != "github-actions" || kind != Manifest {
+			t.Fatalf("failed to identify %s", file)
+		}
+		result, err := Parse(file, []byte(`runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v4
+    - uses: ./local
+    - uses: docker://alpine:3
+    - uses: docker://${{ inputs.image }}
+    - uses: example/action@${{ inputs.ref }}
+`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		deps := result.Dependencies
+		if len(deps) != 2 || deps[0].Name != "actions/checkout" || deps[0].Version != "v4" ||
+			deps[1].Name != "docker://alpine" || deps[1].Version != "3" || deps[1].Ecosystem != "docker" {
+			t.Fatalf("%s: unexpected dependencies: %+v", file, deps)
+		}
+		if len(result.Declarations) != 1 || result.Declarations[0].Location != "runs/steps/actions%2Fcheckout" {
+			t.Fatalf("unexpected declarations: %+v", result.Declarations)
+		}
+	}
+}
+
+func TestActionWithoutExternalDependencies(t *testing.T) {
+	result, err := Parse("action.yml", []byte("runs: {using: composite, steps: [{uses: ./local}]}"))
+	if err != nil || len(result.Dependencies) != 0 {
+		t.Fatalf("unexpected result: %+v, error: %v", result, err)
+	}
+}

@@ -64,7 +64,7 @@ func main() {
 | elm | elm.json, elm-package.json | |
 | gem | Gemfile, gems.rb, *.gemspec | Gemfile.lock, gems.locked |
 | git | .gitmodules | |
-| github-actions | .github/workflows/*.yml, .github/workflows/*.yaml | .github/workflows/actions.lock |
+| github-actions | .github/workflows/*.yml, .github/workflows/*.yaml, action.yml, action.yaml | .github/workflows/actions.lock |
 | golang | go.mod, Godeps, glide.yaml, Gopkg.toml | Godeps.json, glide.lock, Gopkg.lock, vendor.json, go-resolved-dependencies.json, vendor/manifest, go.graph, go.mod.graph, go.modgraph |
 | guix | manifest.scm, *-manifest.scm | |
 | hackage | *.cabal, stack.yaml, cabal.project | stack.yaml.lock, cabal.config, cabal.project.freeze |
@@ -75,7 +75,7 @@ func main() {
 | julia | Project.toml, REQUIRE | Manifest.toml |
 | lean | lakefile.toml, lakefile.lean | lake-manifest.json |
 | luarocks | *.rockspec | |
-| maven | pom.xml, ivy.xml, build.gradle, build.gradle.kts, build.sbt, libs.versions.toml (*.versions.toml) | gradle.lockfile, gradle-dependencies-q.txt, maven-resolved-dependencies.txt, maven.graph.json, verification-metadata.xml, dependencies.lock, gradle-html-dependency-report.js, dependencies-*.dot, *-compile.xml, *-test.xml, *-runtime.xml, *-provided.xml |
+| maven | pom.xml, ivy.xml, build.gradle, build.gradle.kts, build.sbt, libs.versions.toml (*.versions.toml), *-<version>.module (build/publications/*/module.json) | gradle.lockfile, gradle-dependencies-q.txt, maven-resolved-dependencies.txt, maven.graph.json, verification-metadata.xml, dependencies.lock, gradle-html-dependency-report.js, dependencies-*.dot, *-compile.xml, *-test.xml, *-runtime.xml, *-provided.xml |
 | nimble | *.nimble | |
 | nix | flake.nix | flake.lock, sources.json |
 | pre-commit | .pre-commit-config.yaml, prek.toml | |
@@ -356,8 +356,15 @@ replacement can install a different source than the declared repository.
 Parses a manifest or lockfile and returns extracted dependencies.
 
 ```go
-func Parse(filename string, content []byte) (*ParseResult, error)
+func Parse(filename string, content []byte, opts ...Options) (*ParseResult, error)
 ```
+
+By default parsing reads only the supplied content. Pass `Options{FSRoot: root}`
+with an absolute or working-directory-relative filename to allow Maven parent
+POMs and setuptools file-backed dependencies within that directory. Setuptools
+reads at most 64 files and 4 MiB across declared dynamic groups using `os.Root`.
+No Python code runs. Check each diagnostic's `Location` and `Message` for
+incomplete extraction. Valid declarations are still returned.
 
 `ParseResult.Requirements` contains declared constraints, separate from dependencies.
 Each `Requirement` has a `Kind` (runtime, toolchain, package-manager or edition), a
@@ -448,6 +455,7 @@ type Dependency struct {
     Scope       Scope               // runtime, development, test, build, optional
     Integrity   string              // Opaque verification value, when available
     Artifacts   []ArtifactIntegrity // Per-file verification values, when recorded
+    Requests    []DependencyRequest // Explicit constraints selecting this lockfile entry
     Direct      bool                // True if declared directly, false if transitive
     DirectKnown bool                // Whether the source establishes directness
     PURL        string              // Package URL (pkg:ecosystem/name@version)
@@ -466,6 +474,14 @@ inspect, npm package locks, Yarn PnP, Bun binary locks, APM, Bundler, CocoaPods,
 GitHub Actions locks, Gradle dependency locks, Lake, NuGet and Pub can report
 this relationship. Without that evidence (for example, in go.sum or Swift
 Package.resolved), `DirectKnown` is false and `Direct` retains its previous value.
+
+For pnpm v6 and v9 lockfiles, `Requests` records each importer entry with an explicit
+`specifier` and matching resolved package key. Each request keeps its original
+`Name` (including aliases), `Constraint`, `Scope`, `Importer` and opaque
+`Location` in source order. Top-level v6 groups use importer `.`.
+Different importers can select the same `Version` with different constraints.
+Missing request metadata leaves the slice nil. This does not add entries to
+`Declarations` or change dependency ordering.
 
 `Integrity` is an opaque verification value derived from the source file. The
 digest encoding remains ecosystem-specific, and parsers may add an algorithm
@@ -647,7 +663,7 @@ with no recorded source keep a `cran` PURL.
 Parsers that do not preserve source locations leave `Declarations` empty.
 Declarations are available for `package.json`, Cargo manifests, `go.mod`, Python
 requirements files, `pyproject.toml`, GitHub Actions workflows, `gleam.toml`,
-`pom.xml`, Gradle version catalogs, NuGet project and package files,
+`pom.xml`, Gradle version catalogs, Gradle module metadata, NuGet project and package files,
 `Directory.Packages.props`, pnpm catalogs in `pnpm-workspace.yaml`, Chef
 manifests and `Vagrantfile`. The Maven
 parser includes parents, dependencies, dependency management, plugins, plugin
@@ -674,6 +690,22 @@ escaped. A `version.ref` is resolved from `[versions]`. A rich version reports
 `strictly`, else `require`, else `prefer`, as written. Entries without a
 version, such as those managed by a BOM, have an empty `Version`. `[bundles]`
 only group library aliases and add nothing.
+
+Gradle module metadata (published `<artifact>-<version>.module` files and the
+`build/publications/<name>/module.json` files Gradle generates before
+publishing) reports each variant's `dependencies` as both dependencies and
+declarations. `dependencyConstraints` only take part when something else brings
+the module in, so they are declarations alone. A variant served by another
+module through `available-at` is a declaration of that module. Declarations
+are located as `variants/<variant>/dependencies/<group:module>`,
+`variants/<variant>/dependencyConstraints/<group:module>` and
+`variants/<variant>/available-at/<group:module>`, with requested capabilities
+appended to keep them unique. Versions report `strictly`, else `requires`, else
+`prefers`. Dependencies are merged by name across variants and are `test` only
+when every variant listing them is a `testFixtures` variant. The file's own
+name and version come from `component`, except when `component.url` marks the
+file as one part of a larger component. Published files must have a hyphen
+before the version, which keeps Drupal's PHP `*.module` files out.
 
 ### Replacement
 
@@ -792,6 +824,7 @@ type ParseResult struct {
     Scripts      map[string][]string // Hook or task names with ordered commands or paths
     Publication  Publication   // Package publication settings
     Metadata     Metadata      // Descriptive package fields
+    Diagnostics  []Diagnostic  // Location and reason for incomplete extraction
 }
 ```
 
