@@ -180,7 +180,7 @@ type lakeManifestPackage struct {
 	Rev       string `json:"rev"`
 	InputRev  string `json:"inputRev"`
 	Type      string `json:"type"`
-	Inherited bool   `json:"inherited"`
+	Inherited *bool  `json:"inherited"`
 }
 
 type lakeManifest struct {
@@ -209,7 +209,8 @@ func (p *lakeManifestParser) Parse(filename string, content []byte) (*core.Resul
 			Name:        scopedName(pkg.Scope, name),
 			Version:     version,
 			Scope:       core.Runtime,
-			Direct:      !pkg.Inherited,
+			Direct:      pkg.Inherited == nil || !*pkg.Inherited,
+			DirectKnown: pkg.Inherited != nil,
 			RegistryURL: pkg.URL,
 		})
 	}

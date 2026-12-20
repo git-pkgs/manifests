@@ -329,10 +329,11 @@ func (p *goResolvedDepsParser) Parse(filename string, content []byte) (*core.Res
 		direct := mod.Indirect != "true"
 
 		deps = append(deps, core.Dependency{
-			Name:    mod.Path,
-			Version: mod.Version,
-			Scope:   scope,
-			Direct:  direct,
+			Name:        mod.Path,
+			Version:     mod.Version,
+			Scope:       scope,
+			Direct:      direct,
+			DirectKnown: mod.Indirect == "true" || mod.Indirect == "false",
 		})
 	}
 

@@ -457,6 +457,7 @@ type Dependency struct {
     Artifacts   []ArtifactIntegrity // Per-file verification values, when recorded
     Requests    []DependencyRequest // Explicit constraints selecting this lockfile entry
     Direct      bool                // True if declared directly, false if transitive
+    DirectKnown bool                // Whether the source establishes directness
     PURL        string              // Package URL (pkg:ecosystem/name@version)
     Ecosystem   string              // Ecosystem name, in the same form as ParseResult.Ecosystem
     NoPURL      bool                // Source-only entry with no known package identity
@@ -466,6 +467,13 @@ type Dependency struct {
     Marker      string              // Environment marker, as written and not evaluated
 }
 ```
+
+When `DirectKnown` is true, `Direct` distinguishes direct from transitive
+dependencies. Elm, go.mod, Go module graphs and resolved dependencies, pip
+inspect, npm package locks, Yarn PnP, Bun binary locks, APM, Bundler, CocoaPods,
+GitHub Actions locks, Gradle dependency locks, Lake, NuGet and Pub can report
+this relationship. Without that evidence (for example, in go.sum or Swift
+Package.resolved), `DirectKnown` is false and `Direct` retains its previous value.
 
 For pnpm v6 and v9 lockfiles, `Requests` records each importer entry with an explicit
 `specifier` and matching resolved package key. Each request keeps its original

@@ -227,9 +227,9 @@ func TestNPMLockfileLineIteration(t *testing.T) {
 						t.Fatal(err)
 					}
 					want := []Dependency{
-						{Name: "direct", Version: "1.0.0", Scope: Runtime, Direct: true, Integrity: integrity, PURL: "pkg:npm/direct@1.0.0", Ecosystem: "npm"},
-						{Name: "@scope/nested", Version: "2.0.0", Scope: Development, PURL: "pkg:npm/%40scope/nested@2.0.0", Ecosystem: "npm"},
-						{Name: "last", Version: "3.0.0", Scope: Optional, PURL: "pkg:npm/last@3.0.0", Ecosystem: "npm"},
+						{Name: "direct", Version: "1.0.0", DirectKnown: true, Scope: Runtime, Direct: true, Integrity: integrity, PURL: "pkg:npm/direct@1.0.0", Ecosystem: "npm"},
+						{Name: "@scope/nested", Version: "2.0.0", DirectKnown: true, Scope: Development, PURL: "pkg:npm/%40scope/nested@2.0.0", Ecosystem: "npm"},
+						{Name: "last", Version: "3.0.0", DirectKnown: true, Scope: Optional, PURL: "pkg:npm/last@3.0.0", Ecosystem: "npm"},
 					}
 					if !reflect.DeepEqual(result.Dependencies, want) {
 						t.Fatal("dependency fields or order differ")
@@ -349,8 +349,8 @@ func TestNPMLockfileRootEntryLast(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []Dependency{
-		{Name: "direct", Version: "1.0.0", Scope: Runtime, Direct: true, PURL: "pkg:npm/direct@1.0.0", Ecosystem: "npm"},
-		{Name: "transitive", Version: "2.0.0", Scope: Runtime, PURL: "pkg:npm/transitive@2.0.0", Ecosystem: "npm"},
+		{Name: "direct", Version: "1.0.0", DirectKnown: true, Scope: Runtime, Direct: true, PURL: "pkg:npm/direct@1.0.0", Ecosystem: "npm"},
+		{Name: "transitive", Version: "2.0.0", DirectKnown: true, Scope: Runtime, PURL: "pkg:npm/transitive@2.0.0", Ecosystem: "npm"},
 	}
 	if !reflect.DeepEqual(result.Dependencies, want) {
 		t.Fatalf("got %+v, want %+v", result.Dependencies, want)

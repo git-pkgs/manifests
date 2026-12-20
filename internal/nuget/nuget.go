@@ -3,9 +3,11 @@ package nuget
 import (
 	"encoding/json"
 	"encoding/xml"
+	"maps"
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/git-pkgs/manifests/internal/core"
@@ -569,23 +571,22 @@ func (p *packagesLockParser) Parse(filename string, content []byte) (*core.Resul
 	if capacity > 0 {
 		deps = make([]core.Dependency, 0, capacity)
 	}
-	seen := make(map[string]bool)
+	positions := make(map[string]int)
 
-	for _, framework := range lock.Dependencies {
-		for name, pkg := range framework {
-			if seen[name] {
-				continue
-			}
-			seen[name] = true
+	for _, target := range slices.Sorted(maps.Keys(lock.Dependencies)) {
+		framework := lock.Dependencies[target]
+		for _, name := range slices.Sorted(maps.Keys(framework)) {
+			pkg := framework[name]
 
 			direct := pkg.Type == "Direct"
 
-			deps = append(deps, core.Dependency{
-				Name:      name,
-				Version:   pkg.Resolved,
-				Scope:     core.Runtime,
-				Integrity: nugetSHA512Integrity(pkg.ContentHash),
-				Direct:    direct,
+			deps = core.AppendPreferredDependency(deps, positions, core.Dependency{
+				Name:        name,
+				Version:     pkg.Resolved,
+				Scope:       core.Runtime,
+				Integrity:   nugetSHA512Integrity(pkg.ContentHash),
+				Direct:      direct,
+				DirectKnown: direct || pkg.Type == "Transitive" || pkg.Type == "CentralTransitive",
 			})
 		}
 	}
