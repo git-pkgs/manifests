@@ -438,7 +438,7 @@ func appendPackageLockV1(result []core.Dependency, deps map[string]packageLockDe
 			dependency.Version, dependency.Source = "", source
 			dependency.PURL = npmGitPURL(dependency)
 		} else if npmDependencySource(version).Kind == core.SourceURL {
-			tarball := core.WithoutHTTPCredentials(version)
+			tarball := core.WithoutCredentials(version)
 			dependency.Version, dependency.Source = "", core.Source{Kind: core.SourceURL, Value: tarball}
 			dependency.PURL = npmQualifiedPURL(dependency, "download_url", tarball)
 		} else {
@@ -529,7 +529,7 @@ func npmLockGitSource(locator string) (core.Source, bool) {
 	source := npmDependencySource(repo)
 	switch source.Kind {
 	case core.SourceGit, core.SourceGitHub:
-		source.Value = core.WithoutHTTPCredentials(source.Value)
+		source.Value = core.WithoutCredentials(source.Value)
 		source.Ref = commit
 		return source, true
 	}
@@ -545,8 +545,8 @@ func setNpmLockSource(dep *core.Dependency, resolved string) {
 		dep.PURL = npmGitPURL(*dep)
 		return
 	}
-	dep.RegistryURL = core.WithoutHTTPCredentials(resolved)
-	registry, ok := npmTarballRegistry(dep.Name, dep.RegistryURL)
+	dep.RegistryURL = core.WithoutCredentials(resolved)
+	registry, ok := npmTarballRegistry(dep.Name, dep.Version, dep.RegistryURL)
 	switch {
 	case ok && purl.IsNonDefaultRegistry("npm", registry):
 		// The purl names the registry, which the tarball URL only contains.
@@ -561,9 +561,10 @@ func setNpmLockSource(dep *core.Dependency, resolved string) {
 // npmTarballRegistry returns the registry a tarball was downloaded from, for
 // URLs in the <registry>/<name>/-/<file> layout npm registries serve and the
 // <registry>/download/<name>/<version>/<hash> layout of GitHub Packages.
-func npmTarballRegistry(name, tarball string) (string, bool) {
+func npmTarballRegistry(name, version, tarball string) (string, bool) {
 	names := []string{name, strings.Replace(name, "/", "%2f", 1), strings.Replace(name, "/", "%2F", 1)}
-	if prefix, _, ok := strings.Cut(tarball, "/-/"); ok {
+	// GitLab serves repository archives under <project>/-/archive/.
+	if prefix, file, ok := strings.Cut(tarball, "/-/"); ok && !strings.HasPrefix(file, "archive/") {
 		for _, escaped := range names {
 			if registry, ok := strings.CutSuffix(prefix, "/"+escaped); ok {
 				return registry, true
@@ -573,11 +574,21 @@ func npmTarballRegistry(name, tarball string) (string, bool) {
 	// GitHub Packages keeps the case the package was published under.
 	lower := strings.ToLower(tarball)
 	for _, escaped := range names {
-		if i := strings.Index(lower, "/download/"+strings.ToLower(escaped)+"/"); i >= 0 {
+		layout := strings.ToLower("/download/" + escaped + "/" + version + "/")
+		if i := strings.Index(lower, layout); i >= 0 && isHex(lower[i+len(layout):]) {
 			return tarball[:i], true
 		}
 	}
 	return "", false
+}
+
+func isHex(s string) bool {
+	for _, c := range s {
+		if !strings.ContainsRune("0123456789abcdef", c) {
+			return false
+		}
+	}
+	return s != ""
 }
 
 // npmGitHosts maps npm's hosted Git shorthands to the URL they stand for.
@@ -593,9 +604,9 @@ var npmGitHosts = map[string]string{
 func npmGitPURL(dep core.Dependency) string {
 	repo := dep.Source.Value
 	if dep.Source.Kind == core.SourceGitHub {
-		repo = "git+https://github.com/" + repo + ".git"
+		repo = "git+https://github.com/" + strings.TrimSuffix(repo, ".git") + ".git"
 	} else if host, path, ok := strings.Cut(repo, ":"); ok && npmGitHosts[host] != "" {
-		repo = npmGitHosts[host] + path + ".git"
+		repo = npmGitHosts[host] + strings.TrimSuffix(path, ".git") + ".git"
 	}
 	return npmQualifiedPURL(dep, "vcs_url", repo+"@"+dep.Source.Ref)
 }

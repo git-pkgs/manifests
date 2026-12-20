@@ -455,6 +455,11 @@ func TestNPMLockfileGitDependencies(t *testing.T) {
 				PURL:   "pkg:npm/archive@2.0.0?download_url=https:%2F%2Fexample.org%2Farchive.tgz",
 			},
 			{
+				Name: "gitlab-dep", Version: "1.0.0", Scope: Runtime, Ecosystem: "npm", DirectKnown: true,
+				Source: Source{Kind: SourceGit, Value: "gitlab:owner/gitlab-dep.git", Ref: npmGitBranchCommit},
+				PURL:   "pkg:npm/gitlab-dep@1.0.0?vcs_url=git%2Bhttps:%2F%2Fgitlab.com%2Fowner%2Fgitlab-dep.git%40" + npmGitBranchCommit,
+			},
+			{
 				Name: "giturl-dep", Version: "3.0.1", Scope: Runtime, Ecosystem: "npm", DirectKnown: true,
 				Source: Source{Kind: SourceGit, Value: npmGitURLRepo, Ref: npmGitURLCommit},
 				PURL:   "pkg:npm/giturl-dep@3.0.1" + npmGitURLQualifier,
@@ -465,7 +470,17 @@ func TestNPMLockfileGitDependencies(t *testing.T) {
 				RegistryURL: "https://npm.example.com/padded-dep/-/padded-dep-1.0.0.tgz",
 				PURL:        "pkg:npm/padded-dep@1.0.0?repository_url=https:%2F%2Fnpm.example.com",
 			},
+			{
+				Name: "password-dep", Version: "1.0.0", Scope: Runtime, Ecosystem: "npm", DirectKnown: true,
+				Source: Source{Kind: SourceGit, Value: "git+ssh://user@git.example.com/owner/password-dep.git", Ref: npmGitBranchCommit},
+				PURL:   "pkg:npm/password-dep@1.0.0?vcs_url=git%2Bssh:%2F%2Fuser%40git.example.com%2Fowner%2Fpassword-dep.git%40" + npmGitBranchCommit,
+			},
 			known(npmGitPrivateDependency(true)),
+			{
+				Name: "release-dep", Version: "1.0.0", Scope: Runtime, Ecosystem: "npm", DirectKnown: true,
+				Source: Source{Kind: SourceURL, Value: "https://github.com/owner/mono/releases/download/release-dep/1.0.0/release-dep.tgz"},
+				PURL:   "pkg:npm/release-dep@1.0.0?download_url=https:%2F%2Fgithub.com%2Fowner%2Fmono%2Freleases%2Fdownload%2Frelease-dep%2F1.0.0%2Frelease-dep.tgz",
+			},
 			{
 				Name: "ssh-dep", Version: "1.2.3", Scope: Runtime, Ecosystem: "npm", Direct: true, DirectKnown: true,
 				Source: Source{Kind: SourceGit, Value: npmGitSSHRepo, Ref: npmGitSSHCommit},
@@ -475,6 +490,11 @@ func TestNPMLockfileGitDependencies(t *testing.T) {
 				Name: "unversioned-dep", Scope: Runtime, Ecosystem: "npm", DirectKnown: true,
 				Source: Source{Kind: SourceGit, Value: "git+ssh://git@github.com/owner/unversioned-dep.git", Ref: npmGitBranchCommit},
 				PURL:   "pkg:npm/unversioned-dep?vcs_url=git%2Bssh:%2F%2Fgit%40github.com%2Fowner%2Funversioned-dep.git%40" + npmGitBranchCommit,
+			},
+			{
+				Name: "widget", Version: "1.0.0", Scope: Runtime, Ecosystem: "npm", DirectKnown: true,
+				Source: Source{Kind: SourceURL, Value: "https://gitlab.com/acme/widget/-/archive/abc/widget-abc.tar.gz"},
+				PURL:   "pkg:npm/widget@1.0.0?download_url=https:%2F%2Fgitlab.com%2Facme%2Fwidget%2F-%2Farchive%2Fabc%2Fwidget-abc.tar.gz",
 			},
 		}},
 	}

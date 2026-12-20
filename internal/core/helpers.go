@@ -114,12 +114,12 @@ func ParseDockerImage(image string) (name, version string) {
 	return image, "latest"
 }
 
-// WithoutHTTPCredentials removes userinfo from an http or https URL, with or
-// without a git+ prefix. The userinfo of an ssh URL is its login name, so
-// other schemes are returned as written.
-func WithoutHTTPCredentials(raw string) string {
+// WithoutCredentials removes userinfo from an http or https URL, with or
+// without a git+ prefix. The userinfo of an ssh URL starts with its login
+// name, so other schemes keep the name and lose only a password.
+func WithoutCredentials(raw string) string {
 	raw = strings.TrimSpace(raw)
-	scheme, _, ok := strings.Cut(raw, "://")
+	scheme, rest, ok := strings.Cut(raw, "://")
 	if !ok {
 		return raw
 	}
@@ -127,7 +127,19 @@ func WithoutHTTPCredentials(raw string) string {
 	case "http", "https":
 		return RegistryURL(raw)
 	}
-	return raw
+	authority := rest
+	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
+		authority = rest[:i]
+	}
+	at := strings.LastIndexByte(authority, '@')
+	if at < 0 {
+		return raw
+	}
+	user, _, hasPassword := strings.Cut(authority[:at], ":")
+	if !hasPassword {
+		return raw
+	}
+	return scheme + "://" + user + rest[at:]
 }
 
 // RegistryURL trims raw and removes any userinfo from its authority, so a
