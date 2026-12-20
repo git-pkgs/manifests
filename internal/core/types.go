@@ -82,6 +82,20 @@ type Link struct {
 	URL   string
 }
 
+// DependencyRequest records a constraint explicitly resolved to a lockfile entry.
+type DependencyRequest struct {
+	// Name is the requested name, which may be an alias.
+	Name string
+	// Constraint is the original version specifier.
+	Constraint string
+	// Importer is the project path as written in the lockfile.
+	Importer string
+	// Scope is the importer's dependency group.
+	Scope Scope
+	// Location identifies the request within the lockfile.
+	Location string
+}
+
 // Dependency represents a parsed dependency from a manifest or lockfile.
 type Dependency struct {
 	Name    string
@@ -95,7 +109,9 @@ type Dependency struct {
 	// source records them separately. It is optional and independent of
 	// Integrity. Parse orders the records and drops exact duplicates.
 	Artifacts []ArtifactIntegrity `json:",omitempty"`
-	Direct    bool
+	// Requests lists explicit constraints selecting this record in source order.
+	Requests []DependencyRequest `json:",omitempty"`
+	Direct   bool
 	// PURL identifies the package. Parse preserves a parser-supplied value and
 	// otherwise builds it from Ecosystem, Name and, for lockfiles and
 	// supplements, Version.

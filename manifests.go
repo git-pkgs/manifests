@@ -37,6 +37,10 @@ type (
 // values cannot be compared with == or used as map keys.
 type Dependency = core.Dependency
 
+// DependencyRequest records the name, constraint and source location of a
+// request that explicitly selected a lockfile dependency.
+type DependencyRequest = core.DependencyRequest
+
 // ArtifactIntegrity is a verification value for one file of a dependency's
 // package version, such as its package archive or its manifest.
 type ArtifactIntegrity = core.ArtifactIntegrity
