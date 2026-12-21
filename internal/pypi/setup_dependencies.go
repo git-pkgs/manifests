@@ -158,6 +158,20 @@ func setupDependencies(source string) ([]core.Dependency, core.ExtractionStatus,
 				value := arg[2:]
 				if len(value) == 0 || !value[0].is("{") {
 					report("extras_require", "expected a literal mapping of requirement lists")
+					// Keep the same-name fallback, without claiming that the
+					// dynamically supplied mapping was resolved completely.
+					if len(value) == 1 && value[0].is("extras_require") {
+						if start := setupKeywordValue(source, "extras_require", '{'); start >= 0 {
+							for _, group := range setupExtrasRequire(source, start) {
+								scope := optionalGroupScope(group.name)
+								for _, text := range group.requirements {
+									if requirement, ok := parsePEP508Requirement(text); ok {
+										dependencies = append(dependencies, requirement.dependency(scope))
+									}
+								}
+							}
+						}
+					}
 					continue
 				}
 				groups, end := setupItems(value, 0)
