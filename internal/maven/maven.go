@@ -19,6 +19,9 @@ const (
 func init() {
 	core.Register("maven", core.Manifest, &pomXMLParser{}, core.ExactMatch("pom.xml"))
 
+	// <artifact>-<version>.pom - published POM, as in a Maven repository or vendored jar
+	core.Register("maven", core.Manifest, &publishedPOMParser{}, core.SuffixMatch(".pom"))
+
 	// maven-resolved-dependencies.txt - lockfile (mvn dependency:list output)
 	core.Register("maven", core.Lockfile, &mavenResolvedDepsParser{}, core.ExactMatch("maven-resolved-dependencies.txt"))
 
@@ -87,6 +90,13 @@ func (p *pomXMLParser) ParseInRoot(filename string, content []byte, fsRoot strin
 		Dependencies: deps,
 		Declarations: declarations,
 	}, nil
+}
+
+// publishedPOMParser skips the relativePath walk, since a published POM's parent lives in the repository.
+type publishedPOMParser struct{}
+
+func (p *publishedPOMParser) Parse(filename string, content []byte) (*core.Result, error) {
+	return (&pomXMLParser{}).ParseInRoot(filename, content, "")
 }
 
 func relativeLicensePath(value string) string {
