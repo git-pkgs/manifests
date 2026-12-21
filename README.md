@@ -830,9 +830,18 @@ type ParseResult struct {
     Scripts      map[string][]string // Hook or task names with ordered commands or paths
     Publication  Publication   // Package publication settings
     Metadata     Metadata      // Descriptive package fields
+    ExtractionStatus ExtractionStatus // Optional completeness of static extraction
     Diagnostics  []Diagnostic  // Location and reason for incomplete extraction
 }
 ```
+
+For recognized `setup.py` calls, `ExtractionStatus` distinguishes a completely
+read set of supported literal dependency declarations (`complete`, which can
+be empty) from declarations that could not all be resolved (`partial`).
+Partial results keep the literal dependencies that were read and include
+diagnostics, even when no dependency could be extracted. Other parsers
+leave the status unspecified. This is static analysis, not a guarantee of
+the dependencies a dynamic build will install.
 
 `Name` and `Version` are populated for manifest formats that declare their own package identity (Cargo.toml `[package]`, package.json `"name"`, go.mod `module`, `.gemspec`, and so on). They are empty for lockfiles and for dependency-only files like Gemfile or requirements.txt.
 

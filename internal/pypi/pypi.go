@@ -831,7 +831,6 @@ var (
 )
 
 func (p *setupPyParser) Parse(filename string, content []byte) (*core.Result, error) {
-	var deps []core.Dependency
 	contentStr := string(content)
 
 	var selfName, selfVersion string
@@ -856,31 +855,16 @@ func (p *setupPyParser) Parse(filename string, content []byte) (*core.Result, er
 		}
 	}
 
-	if start := setupKeywordValue(contentStr, "install_requires", '['); start >= 0 {
-		requirements, _ := pythonStringList(contentStr, start)
-		for _, text := range requirements {
-			if requirement, ok := parsePEP508Requirement(text); ok {
-				deps = append(deps, requirement.dependency(core.Runtime))
-			}
-		}
-	}
-	if start := setupKeywordValue(contentStr, "extras_require", '{'); start >= 0 {
-		for _, group := range setupExtrasRequire(contentStr, start) {
-			scope := optionalGroupScope(group.name)
-			for _, text := range group.requirements {
-				if requirement, ok := parsePEP508Requirement(text); ok {
-					deps = append(deps, requirement.dependency(scope))
-				}
-			}
-		}
-	}
+	deps, extractionStatus, diagnostics := setupDependencies(contentStr)
 
 	return &core.Result{
-		Name:         selfName,
-		Version:      selfVersion,
-		Licenses:     licenses,
-		LicenseFile:  licenseFile,
-		Dependencies: deps,
+		Name:             selfName,
+		Version:          selfVersion,
+		Licenses:         licenses,
+		LicenseFile:      licenseFile,
+		Dependencies:     deps,
+		ExtractionStatus: extractionStatus,
+		Diagnostics:      diagnostics,
 	}, nil
 }
 
