@@ -365,9 +365,11 @@ func (p *npmPackageLockParser) Parse(filename string, content []byte) (*core.Res
 	}
 
 	// npm writes one key per line, which the line scanner reads without
-	// decoding the document.
-	if deps := parsePackageLockV3Lines(content); len(deps) > 0 {
-		return &core.Result{Dependencies: deps}, nil
+	// decoding the document, so a string with an escape goes to the decoder.
+	if bytes.IndexByte(content, '\\') < 0 {
+		if deps := parsePackageLockV3Lines(content); len(deps) > 0 {
+			return &core.Result{Dependencies: deps}, nil
+		}
 	}
 
 	// Any other formatting, compact JSON included.
@@ -560,7 +562,7 @@ func setNpmLockSource(dep *core.Dependency, resolved string) {
 
 // npmTarballRegistry returns the registry a tarball was downloaded from, for
 // URLs in the <registry>/<name>/-/<file> layout npm registries serve and the
-// <registry>/download/<name>/<version>/<hash> layout of GitHub Packages.
+// layouts of GitHub Packages and JSR.
 func npmTarballRegistry(name, version, tarball string) (string, bool) {
 	names := []string{name, strings.Replace(name, "/", "%2f", 1), strings.Replace(name, "/", "%2F", 1)}
 	// GitLab serves repository archives under <project>/-/archive/.
@@ -577,6 +579,13 @@ func npmTarballRegistry(name, version, tarball string) (string, bool) {
 		layout := strings.ToLower("/download/" + escaped + "/" + version + "/")
 		if i := strings.Index(lower, layout); i >= 0 && isHex(lower[i+len(layout):]) {
 			return tarball[:i], true
+		}
+	}
+	// JSR serves <registry>/~/<n>/<name>/<version>.tgz.
+	for _, escaped := range names {
+		prefix, ok := strings.CutSuffix(tarball, "/"+escaped+"/"+version+".tgz")
+		if i := strings.LastIndex(prefix, "/~/"); ok && i >= 0 && !strings.Contains(prefix[i+len("/~/"):], "/") {
+			return prefix[:i], true
 		}
 	}
 	return "", false

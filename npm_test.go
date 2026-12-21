@@ -450,6 +450,11 @@ func TestNPMLockfileGitDependencies(t *testing.T) {
 				PURL:        "pkg:npm/%40Owner/packages-dep@1.0.0?repository_url=https:%2F%2Fnpm.pkg.github.com",
 			},
 			{
+				Name: "@jsr/std__path", Version: "1.0.8", Scope: Runtime, Ecosystem: "npm", DirectKnown: true,
+				RegistryURL: "https://npm.jsr.io/~/11/@jsr/std__path/1.0.8.tgz",
+				PURL:        "pkg:npm/%40jsr/std__path@1.0.8?repository_url=https:%2F%2Fnpm.jsr.io",
+			},
+			{
 				Name: "archive", Version: "2.0.0", Scope: Runtime, Ecosystem: "npm", DirectKnown: true,
 				Source: Source{Kind: SourceURL, Value: "https://example.org/archive.tgz"},
 				PURL:   "pkg:npm/archive@2.0.0?download_url=https:%2F%2Fexample.org%2Farchive.tgz",
@@ -521,6 +526,30 @@ func TestNPMLockfileGitDependencies(t *testing.T) {
 			assertNPMDependencies(t, result.Dependencies, test.want)
 		})
 	}
+}
+
+func TestNPMLockfileEscapedCredentials(t *testing.T) {
+	result, err := Parse("package-lock.json", []byte(`{
+  "name": "example",
+  "lockfileVersion": 3,
+  "packages": {
+    "": {
+      "name": "example"
+    },
+    "node_modules/giturl-dep": {
+      "version": "3.0.1",
+      "resolved": "git+https://user:s3cret\u0040github.com/owner/giturl-dep.git#`+npmGitURLCommit+`"
+    }
+  }
+}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertNPMDependencies(t, result.Dependencies, []Dependency{{
+		Name: "giturl-dep", Version: "3.0.1", Scope: Runtime, Ecosystem: "npm", DirectKnown: true,
+		Source: Source{Kind: SourceGit, Value: npmGitURLRepo, Ref: npmGitURLCommit},
+		PURL:   "pkg:npm/giturl-dep@3.0.1" + npmGitURLQualifier,
+	}})
 }
 
 func TestNPMLsGitDependencies(t *testing.T) {
