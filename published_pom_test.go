@@ -51,23 +51,3 @@ func TestPublishedPOMIdentifyAndParse(t *testing.T) {
 		t.Errorf("PURL = %q", purl)
 	}
 }
-
-func TestPublishedPOMRelocation(t *testing.T) {
-	const path = "testdata/maven/published-pom/old-lib-2.1.pom"
-	content, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := Parse(path, content)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got.Dependencies) != 0 || len(got.Replacements) != 1 {
-		t.Fatalf("got %d dependencies and replacements %+v", len(got.Dependencies), got.Replacements)
-	}
-	r := got.Replacements[0]
-	if r.Name != "org.example.old:old-lib" || r.Version != "2.1" || r.ReplacementName != "org.example:new-lib" ||
-		r.ReplacementVersion != "2.1" || r.Location != "distributionManagement/relocation" {
-		t.Errorf("replacement = %+v", r)
-	}
-}

@@ -2,7 +2,6 @@ package maven
 
 import (
 	"os"
-	"reflect"
 	"testing"
 
 	"github.com/git-pkgs/manifests/internal/core"
@@ -961,46 +960,5 @@ func TestSbtDotMatcher(t *testing.T) {
 		if got := sbtDotMatcher(tc.filename); got != tc.match {
 			t.Errorf("sbtDotMatcher(%q) = %v, want %v", tc.filename, got, tc.match)
 		}
-	}
-}
-
-func TestPomRelocation(t *testing.T) {
-	content := []byte(`<project>
-  <groupId>org.old</groupId>
-  <artifactId>lib</artifactId>
-  <version>1.0</version>
-  <distributionManagement>
-    <relocation>
-      <version>${missing}</version>
-    </relocation>
-  </distributionManagement>
-</project>`)
-	res, err := (&publishedPOMParser{}).Parse("lib-1.0.pom", content)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Omitted parts keep the POM's own coordinates and unknown properties stay as written.
-	want := []core.Replacement{{
-		Name:               "org.old:lib",
-		Version:            "1.0",
-		ReplacementName:    "org.old:lib",
-		ReplacementVersion: "${missing}",
-		Location:           "distributionManagement/relocation",
-	}}
-	if !reflect.DeepEqual(res.Replacements, want) {
-		t.Errorf("replacements = %+v, want %+v", res.Replacements, want)
-	}
-
-	res, err = (&publishedPOMParser{}).Parse("lib-1.0.pom", []byte(`<project><groupId>g</groupId><artifactId>a</artifactId><version>1</version></project>`))
-	if err != nil || res.Replacements != nil {
-		t.Errorf("no relocation: %+v, %v", res.Replacements, err)
-	}
-	res, err = (&publishedPOMParser{}).Parse("lib-1.0.pom", []byte(`<project><groupId>g</groupId><artifactId>a</artifactId><version>1</version>
-<distributionManagement><relocation><message>moved nowhere</message></relocation></distributionManagement></project>`))
-	if err != nil || res.Replacements != nil {
-		t.Errorf("relocation to itself: %+v, %v", res.Replacements, err)
-	}
-	if _, err := (&publishedPOMParser{}).Parse("lib-1.0.pom", []byte("<project><artifactId>")); err == nil {
-		t.Error("expected an error for invalid XML")
 	}
 }

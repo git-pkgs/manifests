@@ -89,7 +89,6 @@ func (p *pomXMLParser) ParseInRoot(filename string, content []byte, fsRoot strin
 		LicenseFile:  licenseFile,
 		Dependencies: deps,
 		Declarations: declarations,
-		Replacements: pomRelocation(ep),
 	}, nil
 }
 
@@ -98,39 +97,6 @@ type publishedPOMParser struct{}
 
 func (p *publishedPOMParser) Parse(filename string, content []byte) (*core.Result, error) {
 	return (&pomXMLParser{}).ParseInRoot(filename, content, "")
-}
-
-var pomPropertyRegex = regexp.MustCompile(`\$\{([^}]+)\}`)
-
-// pomRelocation reports a <distributionManagement><relocation> as a replacement of the POM's own coordinates.
-func pomRelocation(ep *pom.EffectivePOM) []core.Replacement {
-	if ep.Relocation == nil || ep.GAV.GroupID == "" || ep.GAV.ArtifactID == "" {
-		return nil
-	}
-	interpolate := func(value string) string {
-		return pomPropertyRegex.ReplaceAllStringFunc(strings.TrimSpace(value), func(ref string) string {
-			if v, ok := ep.Properties[ref[2:len(ref)-1]]; ok {
-				return v
-			}
-			return ref
-		})
-	}
-	relocation := pom.Relocation{
-		GroupID:    interpolate(ep.Relocation.GroupID),
-		ArtifactID: interpolate(ep.Relocation.ArtifactID),
-		Version:    interpolate(ep.Relocation.Version),
-	}
-	target := relocation.Target(ep.GAV)
-	if target == ep.GAV {
-		return nil
-	}
-	return []core.Replacement{{
-		Name:               ep.GAV.GroupID + ":" + ep.GAV.ArtifactID,
-		Version:            ep.GAV.Version,
-		ReplacementName:    target.GroupID + ":" + target.ArtifactID,
-		ReplacementVersion: target.Version,
-		Location:           "distributionManagement/relocation",
-	}}
 }
 
 func relativeLicensePath(value string) string {

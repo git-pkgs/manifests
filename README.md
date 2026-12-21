@@ -742,12 +742,6 @@ URL. A `path`, `git` or `registry` key becomes the `Source` while a `version`
 key or a version string becomes the `ReplacementVersion`. Values of any other
 type are skipped.
 
-A POM's `<distributionManagement><relocation>` is recorded with the POM's own
-coordinates as `Name` and `Version`, located as
-`distributionManagement/relocation`. Parts the relocation omits keep the
-POM's own group, artifact and version. Properties are interpolated and unknown
-ones stay as written.
-
 ### Metadata
 
 ```go
