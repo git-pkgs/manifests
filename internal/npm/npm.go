@@ -565,8 +565,9 @@ func setNpmLockSource(dep *core.Dependency, resolved string) {
 // layouts of GitHub Packages and JSR.
 func npmTarballRegistry(name, version, tarball string) (string, bool) {
 	names := []string{name, strings.Replace(name, "/", "%2f", 1), strings.Replace(name, "/", "%2F", 1)}
-	// GitLab serves repository archives under <project>/-/archive/.
-	if prefix, file, ok := strings.Cut(tarball, "/-/"); ok && !strings.HasPrefix(file, "archive/") {
+	// GitLab serves every project route under <project>/-/, so the file has
+	// to be a tarball name, which carries at most a scope.
+	if prefix, file, ok := strings.Cut(tarball, "/-/"); ok && isNpmTarballFile(file) {
 		for _, escaped := range names {
 			if registry, ok := strings.CutSuffix(prefix, "/"+escaped); ok {
 				return registry, true
@@ -589,6 +590,13 @@ func npmTarballRegistry(name, version, tarball string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+func isNpmTarballFile(file string) bool {
+	if i := strings.IndexAny(file, "?#"); i >= 0 {
+		file = file[:i]
+	}
+	return strings.HasSuffix(file, ".tgz") && strings.Count(file, "/") <= 1
 }
 
 func isHex(s string) bool {

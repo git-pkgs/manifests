@@ -469,6 +469,11 @@ func TestNPMLockfileGitDependencies(t *testing.T) {
 				Source: Source{Kind: SourceGit, Value: npmGitURLRepo, Ref: npmGitURLCommit},
 				PURL:   "pkg:npm/giturl-dep@3.0.1" + npmGitURLQualifier,
 			},
+			{
+				Name: "job", Version: "1.0.0", Scope: Runtime, Ecosystem: "npm", DirectKnown: true,
+				Source: Source{Kind: SourceURL, Value: "https://gitlab.com/acme/job/-/jobs/123/artifacts/raw/job-1.0.0.tgz"},
+				PURL:   "pkg:npm/job@1.0.0?download_url=https:%2F%2Fgitlab.com%2Facme%2Fjob%2F-%2Fjobs%2F123%2Fartifacts%2Fraw%2Fjob-1.0.0.tgz",
+			},
 			known(lodash),
 			{
 				Name: "padded-dep", Version: "1.0.0", Scope: Runtime, Ecosystem: "npm", DirectKnown: true,
