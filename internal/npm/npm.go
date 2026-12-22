@@ -365,8 +365,9 @@ func (p *npmPackageLockParser) Parse(filename string, content []byte) (*core.Res
 	}
 
 	// npm writes one key per line, which the line scanner reads without
-	// decoding the document, so a string with an escape goes to the decoder.
-	if bytes.IndexByte(content, '\\') < 0 {
+	// decoding the document, so a string with an escape or an object written
+	// on one line goes to the decoder.
+	if bytes.IndexByte(content, '\\') < 0 && !bytes.Contains(content, []byte(`{"`)) && !bytes.Contains(content, []byte(`{ "`)) {
 		if deps := parsePackageLockV3Lines(content); len(deps) > 0 {
 			return &core.Result{Dependencies: deps}, nil
 		}
@@ -564,10 +565,13 @@ func setNpmLockSource(dep *core.Dependency, resolved string) {
 // URLs in the <registry>/<name>/-/<file> layout npm registries serve and the
 // layouts of GitHub Packages and JSR.
 func npmTarballRegistry(name, version, tarball string) (string, bool) {
+	if i := strings.IndexAny(tarball, "?#"); i >= 0 {
+		tarball = tarball[:i]
+	}
 	names := []string{name, strings.Replace(name, "/", "%2f", 1), strings.Replace(name, "/", "%2F", 1)}
 	// GitLab serves every project route under <project>/-/, so the file has
-	// to be a tarball name, which carries at most a scope.
-	if prefix, file, ok := strings.Cut(tarball, "/-/"); ok && isNpmTarballFile(file) {
+	// to be the package's tarball name, which carries at most a scope.
+	if prefix, file, ok := strings.Cut(tarball, "/-/"); ok && isNpmTarballFile(name, file) {
 		for _, escaped := range names {
 			if registry, ok := strings.CutSuffix(prefix, "/"+escaped); ok {
 				return registry, true
@@ -592,11 +596,13 @@ func npmTarballRegistry(name, version, tarball string) (string, bool) {
 	return "", false
 }
 
-func isNpmTarballFile(file string) bool {
-	if i := strings.IndexAny(file, "?#"); i >= 0 {
-		file = file[:i]
+func isNpmTarballFile(name, file string) bool {
+	if strings.Count(file, "/") > 1 {
+		return false
 	}
-	return strings.HasSuffix(file, ".tgz") && strings.Count(file, "/") <= 1
+	base := file[strings.LastIndexByte(file, '/')+1:]
+	unscoped := name[strings.LastIndexByte(name, '/')+1:]
+	return strings.HasSuffix(base, ".tgz") && strings.HasPrefix(base, unscoped+"-")
 }
 
 func isHex(s string) bool {

@@ -487,14 +487,29 @@ func TestNPMLockfileGitDependencies(t *testing.T) {
 			},
 			known(npmGitPrivateDependency(true)),
 			{
+				Name: "query-dep", Version: "1.0.0", Scope: Runtime, Ecosystem: "npm", DirectKnown: true,
+				Source: Source{Kind: SourceURL, Value: "https://example.org/query-dep.tgz?from=/download/query-dep/1.0.0/abcdef"},
+				PURL:   "pkg:npm/query-dep@1.0.0?download_url=https:%2F%2Fexample.org%2Fquery-dep.tgz%3Ffrom%3D%2Fdownload%2Fquery-dep%2F1.0.0%2Fabcdef",
+			},
+			{
 				Name: "release-dep", Version: "1.0.0", Scope: Runtime, Ecosystem: "npm", DirectKnown: true,
 				Source: Source{Kind: SourceURL, Value: "https://github.com/owner/mono/releases/download/release-dep/1.0.0/release-dep.tgz"},
 				PURL:   "pkg:npm/release-dep@1.0.0?download_url=https:%2F%2Fgithub.com%2Fowner%2Fmono%2Freleases%2Fdownload%2Frelease-dep%2F1.0.0%2Frelease-dep.tgz",
 			},
 			{
+				Name: "renamed-dep", Version: "1.0.0", Scope: Runtime, Ecosystem: "npm", DirectKnown: true,
+				Source: Source{Kind: SourceURL, Value: "https://dl.example.com/renamed-dep/-/other-9.9.9.tgz"},
+				PURL:   "pkg:npm/renamed-dep@1.0.0?download_url=https:%2F%2Fdl.example.com%2Frenamed-dep%2F-%2Fother-9.9.9.tgz",
+			},
+			{
 				Name: "ssh-dep", Version: "1.2.3", Scope: Runtime, Ecosystem: "npm", Direct: true, DirectKnown: true,
 				Source: Source{Kind: SourceGit, Value: npmGitSSHRepo, Ref: npmGitSSHCommit},
 				PURL:   "pkg:npm/ssh-dep@1.2.3" + npmGitSSHQualifier,
+			},
+			{
+				Name: "token-dep", Version: "1.0.0", Scope: Runtime, Ecosystem: "npm", DirectKnown: true,
+				RegistryURL: "https://npm.example.com/token-dep/-/token-dep-1.0.0.tgz",
+				PURL:        "pkg:npm/token-dep@1.0.0?repository_url=https:%2F%2Fnpm.example.com",
 			},
 			{
 				Name: "unversioned-dep", Scope: Runtime, Ecosystem: "npm", DirectKnown: true,
@@ -555,6 +570,37 @@ func TestNPMLockfileEscapedCredentials(t *testing.T) {
 		Source: Source{Kind: SourceGit, Value: npmGitURLRepo, Ref: npmGitURLCommit},
 		PURL:   "pkg:npm/giturl-dep@3.0.1" + npmGitURLQualifier,
 	}})
+}
+
+func TestNPMLockfileEntryOnOneLine(t *testing.T) {
+	result, err := Parse("package-lock.json", []byte(`{
+  "name": "example",
+  "lockfileVersion": 3,
+  "packages": {
+    "": {
+      "name": "example"
+    },
+    "node_modules/ssh-dep": {
+      "resolved": "`+npmGitSSHRepo+`#`+npmGitSSHCommit+`"
+    },
+    "node_modules/lodash": {"version": "4.17.21", "resolved": "https://registry.npmjs.org/lodash/-/lodash-4.17.21.tgz"}
+  }
+}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertNPMDependencies(t, result.Dependencies, []Dependency{
+		{
+			Name: "lodash", Version: "4.17.21", Scope: Runtime, Ecosystem: "npm", DirectKnown: true,
+			RegistryURL: "https://registry.npmjs.org/lodash/-/lodash-4.17.21.tgz",
+			PURL:        "pkg:npm/lodash@4.17.21",
+		},
+		{
+			Name: "ssh-dep", Scope: Runtime, Ecosystem: "npm", DirectKnown: true,
+			Source: Source{Kind: SourceGit, Value: npmGitSSHRepo, Ref: npmGitSSHCommit},
+			PURL:   "pkg:npm/ssh-dep" + npmGitSSHQualifier,
+		},
+	})
 }
 
 func TestNPMLsGitDependencies(t *testing.T) {
