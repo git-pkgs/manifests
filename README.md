@@ -814,24 +814,24 @@ registries and are omitted; `DiscoverVendors` reports directory sources.
 
 ```go
 type ParseResult struct {
-    Ecosystem    string       // npm, gem, pypi, golang, cargo, etc.
-    Kind         Kind         // manifest, lockfile, supplement or config
-    Name         string       // the package's own name, when the format declares one
-    Version      string       // the package's own version, when declared
-    Licenses     []string     // raw declared license values
-    LicenseFile  string       // manifest-relative path to a declared license file
-    Requirements []Requirement // declared package constraints
-    Digest       string       // file-level verification value, when present
-    Dependencies []Dependency
-    Declarations []Declaration
-    Replacements []Replacement // Replace or override directives, not applied
-    Registries   []Registry    // Registry redirection configuration, without credentials
-    Sources      []Source      // Ordered manifest-level source declarations
-    Scripts      map[string][]string // Hook or task names with ordered commands or paths
-    Publication  Publication   // Package publication settings
-    Metadata     Metadata      // Descriptive package fields
+    Ecosystem        string       // npm, gem, pypi, golang, cargo, etc.
+    Kind             Kind         // manifest, lockfile, supplement or config
+    Name             string       // the package's own name, when the format declares one
+    Version          string       // the package's own version, when declared
+    Licenses         []string     // raw declared license values
+    LicenseFile      string       // manifest-relative path to a declared license file
+    Requirements     []Requirement // declared package constraints
+    Digest           string       // file-level verification value, when present
+    Dependencies     []Dependency
+    Declarations     []Declaration
+    Replacements     []Replacement // Replace or override directives, not applied
+    Registries       []Registry    // Registry redirection configuration, without credentials
+    Sources          []Source      // Ordered manifest-level source declarations
+    Scripts          map[string][]string // Hook or task names with ordered commands or paths
+    Publication      Publication   // Package publication settings
+    Metadata         Metadata      // Descriptive package fields
     ExtractionStatus ExtractionStatus // Optional completeness of static extraction
-    Diagnostics  []Diagnostic  // Location and reason for incomplete extraction
+    Diagnostics      []Diagnostic  // Location and reason for incomplete extraction
 }
 ```
 

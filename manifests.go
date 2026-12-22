@@ -255,8 +255,8 @@ func Parse(filename string, content []byte, opts ...Options) (*ParseResult, erro
 		Scripts:          res.Scripts,
 		Publication:      res.Publication,
 		Metadata:         res.Metadata,
-		Diagnostics:      res.Diagnostics,
 		ExtractionStatus: res.ExtractionStatus,
+		Diagnostics:      res.Diagnostics,
 	}, nil
 }
 

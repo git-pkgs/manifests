@@ -23,7 +23,19 @@ func TestSetupPyExtractionStatus(t *testing.T) {
 		{"literal extras and unpacking", "setup(extras_require={'test': ['pytest'], **extra})", ExtractionPartial, []string{"pytest"}, []string{"extras_require"}},
 		{"comment and string ignored", "# setup(install_requires=unknown)\nmessage = \"setup(install_requires=unknown)\"\nsetup(install_requires=['requests', # comment\n])", ExtractionComplete, []string{"requests"}, nil},
 		{"known same-name fallback stays partial", "install_requires = ['requests']\nsetup(install_requires=install_requires)", ExtractionPartial, []string{"requests"}, []string{"install_requires"}},
-		{"sliced list is not proof of dependency", "setup(install_requires=['requests'][:0])", ExtractionPartial, nil, []string{"install_requires"}},
+		{"sliced list keeps best-effort dependency", "setup(install_requires=['requests'][:0])", ExtractionPartial, []string{"requests"}, []string{"install_requires"}},
+		{"same-name extras fallback stays partial", "extras_require = {'test': ['pytest']}\nsetup(extras_require=extras_require)", ExtractionPartial, []string{"pytest"}, []string{"extras_require"}},
+		{"unrelated setup receiver", "django.setup()\nsetup(install_requires=['requests'])", ExtractionComplete, []string{"requests"}, nil},
+		{"conditional list", "setup(install_requires=['requests'] if PY3 else ['requests', 'six'])", ExtractionPartial, []string{"requests"}, []string{"install_requires"}},
+		{"same-name concatenation", "install_requires = ['requests']\nsetup(install_requires=install_requires + extra)", ExtractionPartial, []string{"requests"}, []string{"install_requires"}},
+		{"same-name function argument", "install_requires = ['requests']\nsetup(install_requires=sorted(install_requires))", ExtractionPartial, []string{"requests"}, []string{"install_requires"}},
+		{"keyword arguments keep legacy result", "kwargs = dict(install_requires=['requests'])\nsetup(**kwargs)", ExtractionPartial, []string{"requests"}, []string{"setup"}},
+		{"unicode and raw strings", "setup(install_requires=[u'requests', r'six'])", ExtractionComplete, []string{"requests", "six"}, nil},
+		{"formatted and byte strings remain unresolved", "setup(install_requires=['requests', Fr'six{suffix}', b'wheel'])", ExtractionPartial, []string{"requests"}, []string{"install_requires", "install_requires"}},
+		{"unsupported dependency fields", "setup(name='a', tests_require=['pytest'], setup_requires=compute())", ExtractionPartial, nil, []string{"tests_require", "setup_requires"}},
+		{"unsupported field retains supported dependency", "setup(install_requires=['requests'], setup_requires=compute())", ExtractionPartial, []string{"requests"}, []string{"setup_requires"}},
+		{"setuptools receiver", "setuptools.setup(install_requires=['requests'])", ExtractionComplete, []string{"requests"}, nil},
+		{"distutils receiver", "distutils.core.setup(install_requires=['requests'])", ExtractionComplete, []string{"requests"}, nil},
 		{"aliased setup preserves legacy result", "configure(install_requires=['requests'])", ExtractionUnspecified, []string{"requests"}, nil},
 		{"unrecognized setup call", "configure(install_requires=get_dependencies())", ExtractionUnspecified, nil, nil},
 	} {
@@ -34,6 +46,9 @@ func TestSetupPyExtractionStatus(t *testing.T) {
 			}
 			var names []string
 			for _, dep := range result.Dependencies {
+				if dep.Name == "pytest" && dep.Scope != Test {
+					t.Fatalf("pytest scope = %q, want %q", dep.Scope, Test)
+				}
 				names = append(names, dep.Name)
 			}
 			slices.Sort(names)

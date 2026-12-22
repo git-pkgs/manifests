@@ -7,8 +7,9 @@ import (
 )
 
 type setupToken struct {
-	text   string
-	quoted bool
+	text    string
+	quoted  bool
+	dynamic bool
 }
 
 // setupTokens recognizes just enough Python syntax to visit literal dependency
@@ -38,7 +39,21 @@ func setupTokens(source string) ([]setupToken, bool) {
 			for i < len(source) && isSetupWord(source[i]) {
 				i++
 			}
-			tokens = append(tokens, setupToken{text: source[start:i]})
+			word := source[start:i]
+			if i < len(source) && (source[i] == '\'' || source[i] == '"') {
+				prefix := strings.ToLower(word)
+				switch prefix {
+				case "u", "r", "b", "f", "br", "rb", "fr", "rf":
+					value, next, ok := pythonStringLiteral(source, i)
+					if !ok {
+						return tokens, false
+					}
+					tokens = append(tokens, setupToken{text: value, quoted: true, dynamic: strings.ContainsAny(prefix, "fb")})
+					i = next
+					continue
+				}
+			}
+			tokens = append(tokens, setupToken{text: word})
 		default:
 			tokens = append(tokens, setupToken{text: source[i : i+1]})
 			i++
@@ -86,6 +101,20 @@ func setupItems(tokens []setupToken, opener int) ([][]setupToken, int) {
 	return parts, -1
 }
 
+func isPackagingSetup(tokens []setupToken, i int) bool {
+	if !tokens[i].is("setup") || !tokens[i+1].is("(") {
+		return false
+	}
+	if i == 0 || !tokens[i-1].is(".") {
+		return i == 0 || !tokens[i-1].is("def")
+	}
+	if i >= 2 && tokens[i-2].is("setuptools") {
+		return i < 3 || !tokens[i-3].is(".")
+	}
+	return i >= 4 && tokens[i-2].is("core") && tokens[i-3].is(".") &&
+		tokens[i-4].is("distutils") && (i < 5 || !tokens[i-5].is("."))
+}
+
 func setupDependencies(source string) ([]core.Dependency, core.ExtractionStatus, []core.Diagnostic) {
 	tokens, lexed := setupTokens(source)
 	var dependencies []core.Dependency
@@ -93,22 +122,22 @@ func setupDependencies(source string) ([]core.Dependency, core.ExtractionStatus,
 	report := func(location, message string) {
 		diagnostics = append(diagnostics, core.Diagnostic{Location: location, Message: message})
 	}
-	readList := func(value []setupToken, location string, scope core.Scope) {
+	readList := func(value []setupToken, location string, scope core.Scope) bool {
 		if len(value) == 0 || !value[0].is("[") {
 			report(location, "expected a literal list of requirements")
-			return
+			return false
 		}
 		items, end := setupItems(value, 0)
 		if end != len(value)-1 {
 			report(location, "requirement list is followed by or contains an unresolved expression")
 			// A concatenation can still contribute its literal prefix. Other
 			// operations (e.g. slicing) may replace or discard those items.
-			if end >= 0 && !value[end+1].is("+") {
-				return
+			if end < 0 || !value[end+1].is("+") {
+				return false
 			}
 		}
 		for _, item := range items {
-			if len(item) != 1 || !item[0].quoted {
+			if len(item) != 1 || !item[0].quoted || item[0].dynamic {
 				report(location, "requirement is not a string literal")
 				continue
 			}
@@ -118,10 +147,13 @@ func setupDependencies(source string) ([]core.Dependency, core.ExtractionStatus,
 				report(location, "could not parse requirement string")
 			}
 		}
+		return true
 	}
 	found := false
+	var computedArgs, readInstall, readExtras bool
+	var fallbackInstall, fallbackExtras bool
 	for i := 0; i+1 < len(tokens); i++ {
-		if !tokens[i].is("setup") || !tokens[i+1].is("(") || i > 0 && tokens[i-1].is("def") {
+		if !isPackagingSetup(tokens, i) {
 			continue
 		}
 		if found {
@@ -139,47 +171,29 @@ func setupDependencies(source string) ([]core.Dependency, core.ExtractionStatus,
 			}
 			switch {
 			case arg[0].is("*"):
+				computedArgs = true
 				report("setup", "computed arguments may declare dependencies")
 			case arg[0].is("install_requires") && arg[1].is("="):
-				readList(arg[2:], "install_requires", core.Runtime)
-				// Preserve the existing same-name assignment fallback without
-				// treating its result as proof of complete extraction.
-				if len(arg) == 3 && arg[2].is("install_requires") {
-					if start := setupKeywordValue(source, "install_requires", '['); start >= 0 {
-						values, _ := pythonStringList(source, start)
-						for _, value := range values {
-							if requirement, ok := parsePEP508Requirement(value); ok {
-								dependencies = append(dependencies, requirement.dependency(core.Runtime))
-							}
-						}
-					}
-				}
+				readInstall = true
+				fallbackInstall = !readList(arg[2:], "install_requires", core.Runtime)
+			case arg[1].is("=") && (arg[0].is("tests_require") || arg[0].is("setup_requires")):
+				report(arg[0].text, "dependency field is not supported")
 			case arg[0].is("extras_require") && arg[1].is("="):
+				readExtras = true
 				value := arg[2:]
 				if len(value) == 0 || !value[0].is("{") {
 					report("extras_require", "expected a literal mapping of requirement lists")
-					// Keep the same-name fallback, without claiming that the
-					// dynamically supplied mapping was resolved completely.
-					if len(value) == 1 && value[0].is("extras_require") {
-						if start := setupKeywordValue(source, "extras_require", '{'); start >= 0 {
-							for _, group := range setupExtrasRequire(source, start) {
-								scope := optionalGroupScope(group.name)
-								for _, text := range group.requirements {
-									if requirement, ok := parsePEP508Requirement(text); ok {
-										dependencies = append(dependencies, requirement.dependency(scope))
-									}
-								}
-							}
-						}
-					}
+					fallbackExtras = true
 					continue
 				}
 				groups, end := setupItems(value, 0)
 				if end != len(value)-1 {
 					report("extras_require", "could not read the entire extras mapping")
+					fallbackExtras = true
+					continue
 				}
 				for _, group := range groups {
-					if len(group) < 2 || !group[0].quoted || !group[1].is(":") {
+					if len(group) < 2 || !group[0].quoted || group[0].dynamic || !group[1].is(":") {
 						report("extras_require", "extra name is not a string literal")
 						continue
 					}
@@ -193,9 +207,12 @@ func setupDependencies(source string) ([]core.Dependency, core.ExtractionStatus,
 		}
 	}
 	if !found {
-		// Retain the old best-effort output for aliases and other source the
-		// scanner cannot identify as a setup call, without claiming completeness.
-		return legacySetupDependencies(source), core.ExtractionUnspecified, nil
+		return setupKeywordDependencies(source, true, true), core.ExtractionUnspecified, nil
+	}
+	if computedArgs || fallbackInstall || fallbackExtras {
+		dependencies = append(dependencies, setupKeywordDependencies(source,
+			fallbackInstall || computedArgs && !readInstall,
+			fallbackExtras || computedArgs && !readExtras)...)
 	}
 	if !lexed && len(diagnostics) == 0 {
 		report("setup", "could not scan the entire file")
@@ -206,9 +223,7 @@ func setupDependencies(source string) ([]core.Dependency, core.ExtractionStatus,
 	return dependencies, core.ExtractionComplete, nil
 }
 
-// legacySetupDependencies preserves extraction behavior when the setup call
-// itself could not be recognized by the status-aware scanner.
-func legacySetupDependencies(source string) []core.Dependency {
+func setupKeywordDependencies(source string, install, extras bool) []core.Dependency {
 	var deps []core.Dependency
 	add := func(values []string, scope core.Scope) {
 		for _, value := range values {
@@ -217,13 +232,17 @@ func legacySetupDependencies(source string) []core.Dependency {
 			}
 		}
 	}
-	if start := setupKeywordValue(source, "install_requires", '['); start >= 0 {
-		values, _ := pythonStringList(source, start)
-		add(values, core.Runtime)
+	if install {
+		if start := setupKeywordValue(source, "install_requires", '['); start >= 0 {
+			values, _ := pythonStringList(source, start)
+			add(values, core.Runtime)
+		}
 	}
-	if start := setupKeywordValue(source, "extras_require", '{'); start >= 0 {
-		for _, group := range setupExtrasRequire(source, start) {
-			add(group.requirements, optionalGroupScope(group.name))
+	if extras {
+		if start := setupKeywordValue(source, "extras_require", '{'); start >= 0 {
+			for _, group := range setupExtrasRequire(source, start) {
+				add(group.requirements, optionalGroupScope(group.name))
+			}
 		}
 	}
 	return deps
