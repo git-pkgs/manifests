@@ -20,27 +20,19 @@ func (p *dependenciesPropertiesParser) Parse(filename string, content []byte) (*
 	scope := dependenciesPropertiesScope(filename)
 	var deps []core.Dependency
 	var declarations []core.Declaration
-	declared := make(map[string]int)
 	seen := make(map[string]bool)
-	for _, entry := range readProperties(string(content)) {
+	for _, entry := range lastValuePerKey(readProperties(string(content))) {
 		name, version, ok := dependenciesPropertiesEntry(entry.key, entry.value)
 		if !ok {
 			continue
 		}
-		declaration := core.Declaration{
+		declarations = append(declarations, core.Declaration{
 			Name:     name,
 			Version:  version,
 			Scope:    scope,
 			Direct:   true,
 			Location: url.PathEscape(entry.key),
-		}
-		// A repeated key replaces the earlier value, as java.util.Properties does.
-		if i, ok := declared[entry.key]; ok {
-			declarations[i] = declaration
-		} else {
-			declared[entry.key] = len(declarations)
-			declarations = append(declarations, declaration)
-		}
+		})
 	}
 	for _, declaration := range declarations {
 		if seen[declaration.Name] {
@@ -57,28 +49,57 @@ func (p *dependenciesPropertiesParser) Parse(filename string, content []byte) (*
 	return &core.Result{Dependencies: deps, Declarations: declarations}, nil
 }
 
+// lastValuePerKey keeps each key at its first position with its last value, as java.util.Properties does.
+func lastValuePerKey(entries []propertiesEntry) []propertiesEntry {
+	index := make(map[string]int, len(entries))
+	var out []propertiesEntry
+	for _, entry := range entries {
+		if i, ok := index[entry.key]; ok {
+			out[i].value = entry.value
+			continue
+		}
+		index[entry.key] = len(out)
+		out = append(out, entry)
+	}
+	return out
+}
+
 // dependenciesPropertiesEntry reads key=group:artifact:version[:classifier] or group:artifact=version.
 func dependenciesPropertiesEntry(key, value string) (string, string, bool) {
 	if parts := strings.Split(value, ":"); len(parts) == 3 || len(parts) == 4 {
-		if validCoordinate(parts...) {
+		if validMavenCoordinate(parts[0], parts[1], parts[2]) && (len(parts) == 3 || isMavenID(parts[3])) {
 			return parts[0] + ":" + parts[1], parts[2], true
 		}
 		return "", "", false
 	}
 	parts := strings.Split(key, ":")
-	if len(parts) != 2 || strings.Contains(value, ":") || !validCoordinate(parts[0], parts[1], value) {
+	if len(parts) != 2 || !validMavenCoordinate(parts[0], parts[1], value) {
 		return "", "", false
 	}
 	return parts[0] + ":" + parts[1], value, true
 }
 
-func validCoordinate(parts ...string) bool {
-	for _, part := range parts {
-		if part == "" || strings.ContainsAny(part, " \t") {
+// validMavenCoordinate requires a letter in the group, which keeps out values such as 12:30:45.
+func validMavenCoordinate(group, artifact, version string) bool {
+	return isMavenID(group) && strings.ContainsFunc(group, isASCIILetter) && isMavenID(artifact) &&
+		version != "" && !strings.ContainsAny(version, " \t/:")
+}
+
+func isMavenID(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !isASCIILetter(rune(c)) && (c < '0' || c > '9') && c != '_' && c != '.' && c != '-' {
 			return false
 		}
 	}
 	return true
+}
+
+func isASCIILetter(r rune) bool {
+	return (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z')
 }
 
 func dependenciesPropertiesScope(filename string) core.Scope {
@@ -107,13 +128,9 @@ func readProperties(content string) []propertiesEntry {
 	var logical strings.Builder
 	continuing := false
 	core.ForEachLine(content, func(line string) bool {
-		if continuing {
-			line = strings.TrimLeft(line, " \t\f")
-		} else {
-			line = strings.TrimLeft(line, " \t\f")
-			if line == "" || line[0] == '#' || line[0] == '!' {
-				return true
-			}
+		line = strings.TrimLeft(line, " \t\f")
+		if !continuing && (line == "" || line[0] == '#' || line[0] == '!') {
+			return true
 		}
 		// An odd run of trailing backslashes continues the line.
 		trailing := len(line) - len(strings.TrimRight(line, `\`))

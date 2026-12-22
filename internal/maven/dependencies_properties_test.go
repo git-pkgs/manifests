@@ -56,6 +56,8 @@ func TestDependenciesPropertiesEdgeCases(t *testing.T) {
 		"g:l=1.0:extra\n" +
 		"spaced=g:m:1 2\n" +
 		"no separator g:n:1\n" +
+		"removed=g:p:1\n" +
+		"removed=not a coordinate\n" +
 		"trailing=g:o:\\\n")
 	res, err := (&dependenciesPropertiesParser{}).Parse("libs/devel-dependencies.properties", content)
 	if err != nil {
@@ -79,6 +81,26 @@ func TestDependenciesPropertiesEdgeCases(t *testing.T) {
 	// The first declaration of a package wins in Dependencies.
 	if len(res.Dependencies) != 5 || res.Dependencies[0].Version != "1" {
 		t.Errorf("dependencies = %+v", res.Dependencies)
+	}
+}
+
+func TestDependenciesPropertiesNotCoordinates(t *testing.T) {
+	content := []byte(`repo=https://nexus.example.com:8443/repository
+db.url=jdbc:postgresql://localhost:5432/app
+built=12:30:45
+started=2024:01:02:03
+path=C:/tools:bin:1
+g$roup:artifact=1.0
+group:art@ifact=1.0
+group:artifact=1.0/2
+name=group:artifact:1.0:jdk/8
+`)
+	res, err := (&dependenciesPropertiesParser{}).Parse("app-dependencies.properties", content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Declarations) != 0 || len(res.Dependencies) != 0 {
+		t.Errorf("declarations = %+v", res.Declarations)
 	}
 }
 

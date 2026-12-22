@@ -683,9 +683,12 @@ properties, either as `name=group:artifact:version` or as
 `group:artifact:version:classifier`, is dropped from the package. Lines are
 split at the first unescaped `=`, because keys carry `:`. Comments,
 continuation lines and escapes such as `\:` follow `java.util.Properties`.
-A repeated key replaces the earlier value. A ` #` note after a version is
+A repeated key replaces the earlier value, even when the new value is not a
+coordinate. A ` #` note after a version is
 dropped. Entries that are not coordinates, such as `version.gax=2.31.2`, are
-skipped. Each entry is a declaration located by its path escaped key. It is
+skipped. Group and artifact must use Maven id characters (`A-Z`, `a-z`,
+`0-9`, `_`, `.`, `-`) and the group needs a letter. A version cannot contain
+`/`, so URLs and times such as `12:30:45` are skipped too. Each entry is a declaration located by its path escaped key. It is
 also a direct dependency, keeping the first version of a package named twice. A
 `<prefix>-dependencies.properties` file takes its scope from the prefix:
 `test` or `tests` is `test`, `dev`, `devel` or `development` is
