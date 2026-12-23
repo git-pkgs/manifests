@@ -136,12 +136,30 @@ func setupDependencies(source string) ([]core.Dependency, core.ExtractionStatus,
 				return false
 			}
 		}
+		// Validate the whole list before adding dependencies. A fallback
+		// reads the entire field, including preceding literal items.
+		values := make([]string, 0, len(items))
 		for _, item := range items {
-			if len(item) != 1 || !item[0].quoted || item[0].dynamic {
+			var value strings.Builder
+			literal := len(item) > 0
+			for _, token := range item {
+				if !token.quoted || token.dynamic {
+					literal = false
+					break
+				}
+				value.WriteString(token.text)
+			}
+			if !literal {
 				report(location, "requirement is not a string literal")
 				continue
 			}
-			if requirement, ok := parsePEP508Requirement(item[0].text); ok {
+			values = append(values, value.String())
+		}
+		if len(values) != len(items) {
+			return false
+		}
+		for _, value := range values {
+			if requirement, ok := parsePEP508Requirement(value); ok {
 				dependencies = append(dependencies, requirement.dependency(scope))
 			} else {
 				report(location, "could not parse requirement string")
@@ -192,13 +210,19 @@ func setupDependencies(source string) ([]core.Dependency, core.ExtractionStatus,
 					fallbackExtras = true
 					continue
 				}
+				extrasStart := len(dependencies)
 				for _, group := range groups {
 					if len(group) < 2 || !group[0].quoted || group[0].dynamic || !group[1].is(":") {
 						report("extras_require", "extra name is not a string literal")
 						continue
 					}
 					name := group[0].text
-					readList(group[2:], "extras_require/"+name, optionalGroupScope(name))
+					if !readList(group[2:], "extras_require/"+name, optionalGroupScope(name)) {
+						fallbackExtras = true
+					}
+				}
+				if fallbackExtras {
+					dependencies = dependencies[:extrasStart]
 				}
 			}
 		}
@@ -207,7 +231,8 @@ func setupDependencies(source string) ([]core.Dependency, core.ExtractionStatus,
 		}
 	}
 	if !found {
-		return setupKeywordDependencies(source, true, true), core.ExtractionUnspecified, nil
+		report("setup", "could not find a recognized setup call")
+		return setupKeywordDependencies(source, true, true), core.ExtractionPartial, diagnostics
 	}
 	if computedArgs || fallbackInstall || fallbackExtras {
 		dependencies = append(dependencies, setupKeywordDependencies(source,

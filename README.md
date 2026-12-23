@@ -838,8 +838,9 @@ type ParseResult struct {
 For recognized `setup.py` calls, `ExtractionStatus` distinguishes a completely
 read set of supported literal dependency declarations (`complete`, which can
 be empty) from declarations that could not all be resolved (`partial`).
-Partial results keep the literal dependencies that were read and include
-diagnostics, even when no dependency could be extracted. Other parsers
+A missing or unrecognized setup call also reports `partial`. Partial results
+include diagnostics and best-effort matches, which may include strings from
+expressions or alternative branches that never run. Other parsers
 leave the status unspecified. This is static analysis, not a guarantee of
 the dependencies a dynamic build will install.
 
