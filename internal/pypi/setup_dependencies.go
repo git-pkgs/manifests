@@ -119,8 +119,14 @@ func setupDependencies(source string) ([]core.Dependency, core.ExtractionStatus,
 	tokens, lexed := setupTokens(source)
 	var dependencies []core.Dependency
 	var diagnostics []core.Diagnostic
+	seen := make(map[core.Diagnostic]struct{})
 	report := func(location, message string) {
-		diagnostics = append(diagnostics, core.Diagnostic{Location: location, Message: message})
+		d := core.Diagnostic{Location: location, Message: message}
+		if _, ok := seen[d]; ok {
+			return
+		}
+		seen[d] = struct{}{}
+		diagnostics = append(diagnostics, d)
 	}
 	readList := func(value []setupToken, location string, scope core.Scope) bool {
 		if len(value) == 0 || !value[0].is("[") {
@@ -155,13 +161,11 @@ func setupDependencies(source string) ([]core.Dependency, core.ExtractionStatus,
 			}
 			values = append(values, value.String())
 		}
-		reportedParseError := false
 		for _, value := range values {
 			if requirement, ok := parsePEP508Requirement(value); ok {
 				dependencies = append(dependencies, requirement.dependency(scope))
-			} else if !reportedParseError {
+			} else {
 				report(location, "could not parse requirement string")
-				reportedParseError = true
 			}
 		}
 		return true
