@@ -34,6 +34,9 @@ func TestParseAllEcosystems(t *testing.T) {
 		{"chef metadata.rb", "testdata/chef/metadata.rb", "chef", Manifest},
 		{"chef metadata.json", "testdata/chef/metadata.json", "chef", Manifest},
 		{"chef Berksfile", "testdata/chef/Berksfile", "chef", Manifest},
+		{"chef Policyfile.rb", "testdata/chef/Policyfile.rb", "chef", Manifest},
+		{"chef Berksfile.lock", "testdata/chef/Berksfile.lock", "chef", Lockfile},
+		{"chef Policyfile.lock.json", "testdata/chef/Policyfile.lock.json", "chef", Lockfile},
 		{"composer composer.json", "testdata/composer/composer.json", "composer", Manifest},
 		{"composer composer.lock", "testdata/composer/composer.lock", "composer", Lockfile},
 		{"helm Chart.yaml", "testdata/helm/Chart.yaml", "helm", Manifest},
@@ -1706,5 +1709,35 @@ func TestFlakeNixAttributeSetInputThroughParse(t *testing.T) {
 	}
 	if len(result.Dependencies) != 1 || result.Dependencies[0].Name != "import-cargo" || !result.Dependencies[0].Direct {
 		t.Fatalf("dependencies = %+v, want one direct import-cargo", result.Dependencies)
+	}
+}
+
+func TestChefLockfilesThroughParse(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		file     string
+		wantDeps int
+	}{
+		{"Berksfile.lock", 5},
+		{"Policyfile.lock.json", 4},
+		{"Policyfile.rb", 5},
+	} {
+		content, err := os.ReadFile("testdata/chef/" + tc.file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		result, err := Parse("cookbooks/example/"+tc.file, content)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.file, err)
+		}
+		if result.Ecosystem != "chef" || len(result.Dependencies) != tc.wantDeps {
+			t.Errorf("%s: ecosystem %q with %d dependencies, want chef with %d", tc.file, result.Ecosystem, len(result.Dependencies), tc.wantDeps)
+		}
+		for _, dependency := range result.Dependencies {
+			if dependency.PURL != "" {
+				t.Errorf("%s: Chef candidate PURL = %q, want empty", tc.file, dependency.PURL)
+			}
+		}
 	}
 }

@@ -1,0 +1,44 @@
+{
+  "revision_id": "0123456789abcdef",
+  "name": "base",
+  "run_list": ["recipe[company_base::default]"],
+  "cookbook_locks": {
+    "company_base": {
+      "version": "2.0.0",
+      "identifier": "aaaaaaaa",
+      "source_options": {
+        "git": "https://github.com/example/company_base.git",
+        "revision": "1111111111111111111111111111111111111111",
+        "tag": "v2.0.0"
+      }
+    },
+    "local_users": {
+      "version": "0.3.0",
+      "identifier": "bbbbbbbb",
+      "source_options": {"path": "cookbooks/local_users"}
+    },
+    "apt": {
+      "version": "7.4.0",
+      "identifier": "cccccccc",
+      "source_options": {
+        "artifactserver": "https://supermarket.chef.io/api/v1/cookbooks/apt/versions/7.4.0/download",
+        "version": "7.4.0"
+      }
+    },
+    "compat_resource": {
+      "version": "12.19.1",
+      "identifier": "dddddddd",
+      "source_options": {
+        "artifactserver": "https://supermarket.chef.io/api/v1/cookbooks/compat_resource/versions/12.19.1/download",
+        "version": "12.19.1"
+      }
+    }
+  },
+  "solution_dependencies": {
+    "Policyfile": [["apt", "~> 7.0"], ["company_base", ">= 0.0.0"], ["local_users", ">= 0.0.0"]],
+    "dependencies": {
+      "apt (7.4.0)": [],
+      "compat_resource (12.19.1)": []
+    }
+  }
+}
