@@ -548,9 +548,10 @@ func npmLockGitRepo(location string) (string, bool) {
 		}
 	}
 	switch {
-	case strings.HasPrefix(location, "git+"), strings.HasPrefix(location, "git://"),
-		strings.HasPrefix(location, "ssh://"):
+	case strings.HasPrefix(location, "git+"), strings.HasPrefix(location, "git://"):
 		return location, true
+	case strings.HasPrefix(location, "ssh://"):
+		return "git+" + location, true
 	// An http(s) URL ending in .git is a repository, not a download.
 	case (strings.HasPrefix(location, "https://") || strings.HasPrefix(location, "http://")) &&
 		strings.HasSuffix(location, ".git"):

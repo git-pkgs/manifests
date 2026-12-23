@@ -116,8 +116,9 @@ func buildDependency(deps []core.Dependency, state pnpmPackageState, packages ma
 	if !state.hosted {
 		var keyVersion string
 		name, keyVersion = parsePnpmPackageKey(state.key)
-		// A Git or tarball key such as a@git+ssh://... carries the package version in its version field.
-		if version == "" {
+		// A Git or tarball key such as a@git+ssh://... has the package version only in its
+		// optional version field, while any other key's own version wins over that field.
+		if !strings.Contains(keyVersion, ":") {
 			version = keyVersion
 		}
 	}

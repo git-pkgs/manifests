@@ -11,7 +11,7 @@ func TestNpmLockGitRepo(t *testing.T) {
 	for location, want := range map[string]string{
 		"git+ssh://git@github.com/owner/a.git":   "git+ssh://git@github.com/owner/a.git",
 		"git://github.com/owner/a.git":           "git://github.com/owner/a.git",
-		"ssh://git@github.com/owner/a.git":       "ssh://git@github.com/owner/a.git",
+		"ssh://git@github.com/owner/a.git":       "git+ssh://git@github.com/owner/a.git",
 		"git@github.com:owner/a.git":             "git+ssh://git@github.com/owner/a.git",
 		"git@gitlab.example.com:/group/a.git":    "git+ssh://git@gitlab.example.com/group/a.git",
 		"https://github.com/owner/a.git":         "git+https://github.com/owner/a.git",
@@ -85,6 +85,29 @@ func TestYarnBerryResolved(t *testing.T) {
 		if got := yarnBerryResolved(resolution); got != want {
 			t.Errorf("yarnBerryResolved(%q) = %q, want %q", resolution, got, want)
 		}
+	}
+}
+
+func TestPnpmVersionField(t *testing.T) {
+	content := []byte(`lockfileVersion: '9.0'
+
+packages:
+
+  d@1.0.0:
+    resolution: {integrity: sha512-ddd}
+    version: 9.9.9
+
+  g@git+ssh://git@github.com/owner/g.git#abc:
+    resolution: {commit: abc, repo: git@github.com:owner/g.git, type: git}
+    version: 2.0.0
+`)
+	res, err := (&pnpmLockParser{}).Parse("pnpm-lock.yaml", content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The version field replaces the key's version only for a URL key.
+	if len(res.Dependencies) != 2 || res.Dependencies[0].Version != "1.0.0" || res.Dependencies[1].Version != "2.0.0" {
+		t.Errorf("dependencies = %+v", res.Dependencies)
 	}
 }
 

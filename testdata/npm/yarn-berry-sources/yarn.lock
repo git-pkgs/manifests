@@ -36,3 +36,9 @@ __metadata:
   resolution: "e@https://git.example.com/group/proj#commit=5555555555555555555555555555555555555555"
   languageName: node
   linkType: hard
+
+"f@ssh://git@github.com/owner/f.git":
+  version: 1.2.3
+  resolution: "f@ssh://git@github.com/owner/f.git#commit=1111111111111111111111111111111111111111"
+  languageName: node
+  linkType: hard

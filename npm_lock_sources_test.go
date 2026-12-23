@@ -11,6 +11,8 @@ const (
 	lockSourceC = "3333333333333333333333333333333333333333"
 	lockSourceD = "4444444444444444444444444444444444444444"
 	lockSourceE = "5555555555555555555555555555555555555555"
+	lockSourceG = "6666666666666666666666666666666666666666"
+	lockSourceH = "7777777777777777777777777777777777777777"
 )
 
 type lockSource struct {
@@ -48,6 +50,8 @@ func TestYarnAndPnpmLockSources(t *testing.T) {
 			{"d", "1.0.0", "https://registry.yarnpkg.com/d/-/d-1.0.0.tgz", Source{}, "pkg:npm/d@1.0.0?repository_url=https:%2F%2Fregistry.yarnpkg.com"},
 			lockSourceGit("e", "1.0.0", "git+https://github.com/owner/e.git", lockSourceC, "git%2Bhttps:%2F%2Fgithub.com%2Fowner%2Fe.git"),
 			codeload("f", "0.1.0", lockSourceD),
+			// An ssh:// URL is Git, written with git+ like package-lock.json.
+			lockSourceGit("g", "1.2.3", "git+ssh://git@github.com/owner/g.git", lockSourceA, "git%2Bssh:%2F%2Fgit%40github.com%2Fowner%2Fg.git"),
 		}},
 		{"testdata/npm/yarn-berry-sources/yarn.lock", "yarn.lock", []lockSource{
 			{"@scope/b", "1.0.0", "", Source{Kind: SourceGit, Value: "git+https://github.com/owner/b.git", Ref: lockSourceB},
@@ -57,6 +61,7 @@ func TestYarnAndPnpmLockSources(t *testing.T) {
 			{"d", "1.0.0", "", Source{}, "pkg:npm/d@1.0.0"},
 			// A self-hosted repository written without .git is still Git.
 			lockSourceGit("e", "0.2.0", "git+https://git.example.com/group/proj", lockSourceE, "git%2Bhttps:%2F%2Fgit.example.com%2Fgroup%2Fproj"),
+			lockSourceGit("f", "1.2.3", "git+ssh://git@github.com/owner/f.git", lockSourceA, "git%2Bssh:%2F%2Fgit%40github.com%2Fowner%2Ff.git"),
 		}},
 		{"testdata/npm/pnpm-lock-sources/pnpm-lock.yaml", "pnpm-lock.yaml", []lockSource{
 			sshA,
@@ -65,6 +70,11 @@ func TestYarnAndPnpmLockSources(t *testing.T) {
 			lockSourceGit("d", "0.1.0", "git+https://github.com/owner/d.git", lockSourceC, "git%2Bhttps:%2F%2Fgithub.com%2Fowner%2Fd.git"),
 			{"e", "1.0.0", "", Source{}, "pkg:npm/e@1.0.0"},
 			lockSourceGit("f", "0.2.0", "git+https://git.example.com/group/proj", lockSourceE, "git%2Bhttps:%2F%2Fgit.example.com%2Fgroup%2Fproj"),
+			// Without a version field a URL key leaves Version empty, like a lockfileVersion 1 Git entry.
+			{"g", "", "", Source{Kind: SourceGit, Value: "git+ssh://git@github.com/owner/g.git", Ref: lockSourceG},
+				"pkg:npm/g?vcs_url=git%2Bssh:%2F%2Fgit%40github.com%2Fowner%2Fg.git%40" + lockSourceG},
+			{"h", "", "", Source{Kind: SourceURL, Value: "https://codeload.github.com/owner/h/tar.gz/" + lockSourceH},
+				"pkg:npm/h?download_url=https:%2F%2Fcodeload.github.com%2Fowner%2Fh%2Ftar.gz%2F" + lockSourceH},
 		}},
 	}
 	for _, tt := range tests {

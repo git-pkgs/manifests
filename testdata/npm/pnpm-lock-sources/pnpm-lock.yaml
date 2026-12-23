@@ -31,6 +31,12 @@ packages:
     resolution: {commit: 5555555555555555555555555555555555555555, repo: https://git.example.com/group/proj, type: git}
     version: 0.2.0
 
+  g@git+ssh://git@github.com/owner/g.git#6666666666666666666666666666666666666666:
+    resolution: {commit: 6666666666666666666666666666666666666666, repo: git@github.com:owner/g.git, type: git}
+
+  h@https://user:s3cret@codeload.github.com/owner/h/tar.gz/7777777777777777777777777777777777777777:
+    resolution: {tarball: https://user:s3cret@codeload.github.com/owner/h/tar.gz/7777777777777777777777777777777777777777}
+
 snapshots:
 
   a@git+ssh://git@github.com/owner/a.git#1111111111111111111111111111111111111111: {}
@@ -44,3 +50,7 @@ snapshots:
   e@1.0.0: {}
 
   f@git+https://git.example.com/group/proj#5555555555555555555555555555555555555555: {}
+
+  g@git+ssh://git@github.com/owner/g.git#6666666666666666666666666666666666666666: {}
+
+  h@https://user:s3cret@codeload.github.com/owner/h/tar.gz/7777777777777777777777777777777777777777: {}
