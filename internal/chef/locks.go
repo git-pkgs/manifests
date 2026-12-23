@@ -3,8 +3,10 @@ package chef
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 
@@ -19,9 +21,6 @@ func init() {
 
 const defaultSupermarket = "https://supermarket.chef.io"
 
-// policyfileParser reads the literal declarations of a Policyfile.rb without
-// evaluating Ruby. A statement that is not a literal call is skipped and does
-// not hide the declarations around it.
 type policyfileParser struct{}
 
 func (p *policyfileParser) Parse(_ string, content []byte) (*core.Result, error) {
@@ -55,8 +54,7 @@ func (p *policyfileParser) Parse(_ string, content []byte) (*core.Result, error)
 	return result, nil
 }
 
-// policyfileDefaultSource reads default_source :symbol [, 'url']. The symbol
-// is not a string literal, so parseRubyCall cannot read the statement.
+// The symbol is not a string literal, so parseRubyCall cannot read the statement.
 func policyfileDefaultSource(statement string) (core.Source, bool) {
 	rest, ok := strings.CutPrefix(strings.TrimSpace(statement), "default_source")
 	if !ok || rest == "" || isRubyIdentifierByte(rest[0]) {
@@ -70,10 +68,10 @@ func policyfileDefaultSource(statement string) (core.Source, bool) {
 	}
 	kind, after, _ := strings.Cut(rest[1:], ",")
 	kind = strings.TrimSpace(kind)
-	for i := 0; i < len(kind); i++ {
-		if !isRubyIdentifierByte(kind[i]) {
-			return core.Source{}, false
-		}
+	switch kind {
+	case "supermarket", "community", "chef_server", "artifactory", "delivery_supermarket":
+	default:
+		return core.Source{}, false
 	}
 	after = strings.TrimSpace(after)
 	if after == "" {
@@ -89,18 +87,16 @@ func policyfileDefaultSource(statement string) (core.Source, bool) {
 	return core.Source{Kind: core.SourceRegistry, Value: call.positional[0]}, true
 }
 
-// berksfileLockParser reads a Berkshelf 3 Berksfile.lock: the DEPENDENCIES
-// section lists what the Berksfile asked for and the GRAPH section lists the
-// versions chosen, with the cookbooks each one needs.
 type berksfileLockParser struct{}
 
 type berksEntry struct {
 	name       string
 	constraint string
 	options    map[string]string
+	children   []berksEntry
 }
 
-func (p *berksfileLockParser) Parse(_ string, content []byte) (*core.Result, error) {
+func (p *berksfileLockParser) Parse(filename string, content []byte) (*core.Result, error) {
 	var requested, graph []berksEntry
 	var section string
 	scanner := bufio.NewScanner(bytes.NewReader(content))
@@ -126,6 +122,12 @@ func (p *berksfileLockParser) Parse(_ string, content []byte) (*core.Result, err
 			} else {
 				graph = append(graph, entry)
 			}
+		case indent >= 4 && section == "GRAPH" && len(graph) > 0:
+			name, constraint := splitBerksEntry(text)
+			if name != "" {
+				last := &graph[len(graph)-1]
+				last.children = append(last.children, berksEntry{name: name, constraint: constraint})
+			}
 		case indent >= 4 && section == "DEPENDENCIES" && len(requested) > 0:
 			key, value, ok := strings.Cut(text, ":")
 			if !ok {
@@ -139,7 +141,34 @@ func (p *berksfileLockParser) Parse(_ string, content []byte) (*core.Result, err
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		return nil, &core.ParseError{Filename: "Berksfile.lock", Err: err}
+		return nil, &core.ParseError{Filename: filename, Err: err}
+	}
+
+	// A Berksfile with `metadata` locks the cookbook itself as a DEPENDENCIES
+	// entry with `metadata: true`. The cookbook is not a dependency; its own
+	// dependencies are its children in GRAPH, and those are the direct ones.
+	var own string
+	kept := requested[:0:0]
+	for _, entry := range requested {
+		if entry.options["metadata"] == "true" {
+			own = entry.name
+			continue
+		}
+		kept = append(kept, entry)
+	}
+	requested = kept
+	if own != "" {
+		for _, node := range graph {
+			if node.name != own {
+				continue
+			}
+			for _, child := range node.children {
+				if !slices.ContainsFunc(requested, func(entry berksEntry) bool { return entry.name == child.name }) {
+					requested = append(requested, berksEntry{name: child.name, constraint: child.constraint})
+				}
+			}
+			break
+		}
 	}
 
 	direct := make(map[string]berksEntry, len(requested))
@@ -149,7 +178,7 @@ func (p *berksfileLockParser) Parse(_ string, content []byte) (*core.Result, err
 	result := &core.Result{}
 	seen := make(map[string]bool, len(graph))
 	for _, node := range graph {
-		if seen[node.name] {
+		if seen[node.name] || (own != "" && node.name == own) {
 			continue
 		}
 		seen[node.name] = true
@@ -186,8 +215,6 @@ func berksDependency(name, version string, direct map[string]berksEntry) core.De
 	return dependency
 }
 
-// splitBerksEntry splits "name (value)" into name and value. The value is empty
-// when the entry has no parentheses.
 func splitBerksEntry(text string) (string, string) {
 	open := strings.Index(text, " (")
 	if open < 0 || !strings.HasSuffix(text, ")") {
@@ -218,22 +245,18 @@ func berksSource(options map[string]string) core.Source {
 	return source
 }
 
-// policyfileLockParser reads Policyfile.lock.json. cookbook_locks holds the
-// chosen version and source of every cookbook, and solution_dependencies names
-// the cookbooks the Policyfile asked for.
 type policyfileLockParser struct{}
 
 type policyfileLockDocument struct {
-	CookbookLocks        map[string]json.RawMessage `json:"cookbook_locks"`
-	SolutionDependencies struct {
-		Policyfile json.RawMessage `json:"Policyfile"`
-	} `json:"solution_dependencies"`
+	CookbookLocks map[string]json.RawMessage `json:"cookbook_locks"`
 }
 
 type policyfileCookbookLock struct {
 	Version       string `json:"version"`
 	SourceOptions struct {
 		ArtifactServer string `json:"artifactserver"`
+		ChefServer     string `json:"chef_server"`
+		Artifactory    string `json:"artifactory"`
 		Path           string `json:"path"`
 		Git            string `json:"git"`
 		GitHub         string `json:"github"`
@@ -249,20 +272,6 @@ func (p *policyfileLockParser) Parse(filename string, content []byte) (*core.Res
 	var document policyfileLockDocument
 	if err := json.Unmarshal(content, &document); err != nil {
 		return nil, &core.ParseError{Filename: filename, Err: err}
-	}
-
-	var requested [][]string
-	directKnown := len(document.SolutionDependencies.Policyfile) > 0 &&
-		json.Unmarshal(document.SolutionDependencies.Policyfile, &requested) == nil
-	constraints := make(map[string]string, len(requested))
-	for _, pair := range requested {
-		if len(pair) >= 1 && pair[0] != "" {
-			constraint := ""
-			if len(pair) >= 2 {
-				constraint = pair[1]
-			}
-			constraints[pair[0]] = constraint
-		}
 	}
 
 	names := make([]string, 0, len(document.CookbookLocks))
@@ -284,8 +293,7 @@ func (p *policyfileLockParser) Parse(filename string, content []byte) (*core.Res
 			Name:        name,
 			Version:     lock.Version,
 			Scope:       core.Runtime,
-			DirectKnown: directKnown,
-			RegistryURL: options.ArtifactServer,
+			RegistryURL: cmp.Or(options.ArtifactServer, options.ChefServer, options.Artifactory),
 		}
 		switch {
 		case options.Git != "":
@@ -303,15 +311,6 @@ func (p *policyfileLockParser) Parse(filename string, content []byte) (*core.Res
 				dependency.Source.Ref = options.Ref
 			}
 			dependency.Source.Rel = options.Rel
-		}
-		if constraint, ok := constraints[name]; ok {
-			dependency.Direct = true
-			dependency.Requests = []core.DependencyRequest{{
-				Name:       name,
-				Constraint: constraint,
-				Scope:      core.Runtime,
-				Location:   "solution_dependencies/Policyfile/" + url.PathEscape(name),
-			}}
 		}
 		result.Dependencies = append(result.Dependencies, dependency)
 	}

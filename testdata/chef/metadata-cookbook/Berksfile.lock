@@ -1,0 +1,13 @@
+DEPENDENCIES
+  base_cookbook
+    path: .
+    metadata: true
+  ntp (<= 1.0.0)
+
+GRAPH
+  apt (7.4.0)
+  base_cookbook (0.4.0)
+    apt (~> 7.0)
+    company_base (>= 0.0.0)
+  company_base (2.0.0)
+  ntp (1.0.0)

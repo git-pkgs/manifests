@@ -2,6 +2,8 @@ package chef
 
 import (
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/git-pkgs/manifests/internal/core"
@@ -150,11 +152,16 @@ func TestPolicyfileLockParser(t *testing.T) {
 		}
 	}
 	deps := depsByName(t, result)
-	if deps["apt"].Version != "7.4.0" || !deps["apt"].Direct || deps["compat_resource"].Direct {
-		t.Errorf("apt = %+v, compat_resource = %+v", deps["apt"], deps["compat_resource"])
+	for name, dependency := range deps {
+		if dependency.Direct || dependency.DirectKnown || len(dependency.Requests) != 0 {
+			t.Errorf("%s: chef-cli lists every solved cookbook in solution_dependencies, so directness is unknown: %+v", name, dependency)
+		}
 	}
-	if got := deps["apt"].Requests; len(got) != 1 || got[0].Constraint != "~> 7.0" {
-		t.Errorf("apt requests = %+v", got)
+	if deps["apt"].Version != "7.4.0" {
+		t.Errorf("apt = %+v", deps["apt"])
+	}
+	if deps["compat_resource"].RegistryURL != "https://chef.example.test/organizations/acme" {
+		t.Errorf("compat_resource registry url = %q, want the chef_server option", deps["compat_resource"].RegistryURL)
 	}
 	if deps["apt"].RegistryURL != "https://supermarket.chef.io/api/v1/cookbooks/apt/versions/7.4.0/download" {
 		t.Errorf("apt registry url = %q", deps["apt"].RegistryURL)
@@ -184,5 +191,98 @@ func TestPolicyfileLockParserErrorsAndOddShapes(t *testing.T) {
 	}
 	if len(result.Dependencies) != 1 || result.Dependencies[0].Name != "good" || result.Dependencies[0].DirectKnown {
 		t.Errorf("got %+v, want only the valid lock and no directness without solution_dependencies", result.Dependencies)
+	}
+}
+
+func TestPolicyfileLockRegistryURLOptions(t *testing.T) {
+	t.Parallel()
+
+	result, err := (&policyfileLockParser{}).Parse("Policyfile.lock.json", []byte(`{"cookbook_locks":{
+		"a":{"version":"1","source_options":{"artifactory":"https://artifactory.example.test/api/chef/x","version":"1"}},
+		"b":{"version":"2","source_options":{"chef_server":"https://chef.example.test/organizations/acme","version":"2"}},
+		"c":{"version":"3","source_options":{"artifactserver":"https://supermarket.example.test/c","version":"3"}}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps := depsByName(t, result)
+	for name, want := range map[string]string{
+		"a": "https://artifactory.example.test/api/chef/x",
+		"b": "https://chef.example.test/organizations/acme",
+		"c": "https://supermarket.example.test/c",
+	} {
+		if deps[name].RegistryURL != want {
+			t.Errorf("%s registry url = %q, want %q", name, deps[name].RegistryURL, want)
+		}
+	}
+}
+
+func TestBerksfileLockWithMetadata(t *testing.T) {
+	t.Parallel()
+
+	content := readChefFixture(t, "../../testdata/chef/metadata-cookbook/Berksfile.lock")
+	result, err := (&berksfileLockParser{}).Parse("Berksfile.lock", content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps := depsByName(t, result)
+	if _, ok := deps["base_cookbook"]; ok {
+		t.Error("the cookbook that owns the Berksfile is not its own dependency")
+	}
+	if len(deps) != 3 {
+		t.Fatalf("got %+v, want apt, company_base and ntp", result.Dependencies)
+	}
+	for name, constraint := range map[string]string{"apt": "~> 7.0", "company_base": ">= 0.0.0", "ntp": "<= 1.0.0"} {
+		dependency := deps[name]
+		if !dependency.Direct || !dependency.DirectKnown {
+			t.Errorf("%s must be direct: %+v", name, dependency)
+		}
+		if len(dependency.Requests) != 1 || dependency.Requests[0].Constraint != constraint {
+			t.Errorf("%s requests = %+v, want constraint %q", name, dependency.Requests, constraint)
+		}
+	}
+	if deps["apt"].Version != "7.4.0" || deps["company_base"].Version != "2.0.0" {
+		t.Errorf("locked versions = %q %q", deps["apt"].Version, deps["company_base"].Version)
+	}
+}
+
+func TestBerksfileLockErrorNamesTheFile(t *testing.T) {
+	t.Parallel()
+
+	_, err := (&berksfileLockParser{}).Parse("cookbooks/x/Berksfile.lock", []byte("DEPENDENCIES\n  "+strings.Repeat("a", 17*1024*1024)))
+	var parseError *core.ParseError
+	if !errors.As(err, &parseError) || parseError.Filename != "cookbooks/x/Berksfile.lock" {
+		t.Fatalf("got %v, want a ParseError for the file that was passed", err)
+	}
+}
+
+func TestPolicyfileDefaultSourceKinds(t *testing.T) {
+	t.Parallel()
+
+	result, err := (&policyfileParser{}).Parse("Policyfile.rb", []byte(`name 'x'
+default_source :chef_repo, '../cookbooks'
+default_source :supermarket
+default_source :chef_server, 'https://chef.example.test/organizations/acme'
+default_source :artifactory, 'https://artifactory.example.test/api/chef/chef'
+default_source :delivery_supermarket, 'https://supermarket.example.test'
+default_source :unknown, 'https://nope.example.test'
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var values []string
+	for _, source := range result.Sources {
+		if source.Kind != core.SourceRegistry {
+			t.Errorf("source %+v must be a registry", source)
+		}
+		values = append(values, source.Value)
+	}
+	want := []string{
+		"https://supermarket.chef.io",
+		"https://chef.example.test/organizations/acme",
+		"https://artifactory.example.test/api/chef/chef",
+		"https://supermarket.example.test",
+	}
+	if !slices.Equal(values, want) {
+		t.Errorf("sources = %v, want %v (a :chef_repo directory is not a registry)", values, want)
 	}
 }
