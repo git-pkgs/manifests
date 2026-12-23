@@ -91,6 +91,7 @@ func TestSetuptoolsDynamicReadLimits(t *testing.T) {
 		{"oversize", `"big","ok"`, "byte limit reached", 1},
 		{"aggregate", `"ok","full"`, "byte limit reached", 1},
 		{"absolute", `"/absolute"`, "outside repository", 0},
+		{"backslash absolute", `'\absolute'`, "outside repository", 0},
 		{"directory", `"."`, "not a regular file", 0},
 		{"unsupported", `"invalid"`, "unsupported requirement", 0},
 		{"file count", strings.Repeat(`"ok",`, 64) + `"ok"`, "too many files", 64},
