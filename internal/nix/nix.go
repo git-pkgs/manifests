@@ -3,7 +3,6 @@ package nix
 import (
 	"encoding/json"
 	"github.com/git-pkgs/manifests/internal/core"
-	"regexp"
 	"strings"
 )
 
@@ -13,68 +12,84 @@ func init() {
 	core.Register("nix", core.Lockfile, &sourcesJSONParser{}, core.ExactMatch("sources.json"))
 }
 
-// flakeNixParser parses flake.nix files.
+// flakeNixParser parses flake.nix files, reading only the root inputs attribute.
 type flakeNixParser struct{}
-
-var (
-	// Match: name.url = "github:owner/repo" or name = { url = "github:owner/repo"; }
-	// Note: names can contain hyphens like "flake-utils"
-	flakeInputURLRegex = regexp.MustCompile(`([\w-]+)\.url\s*=\s*"([^"]+)"`)
-	flakeInputRegex    = regexp.MustCompile(`([\w-]+)\s*=\s*\{\s*url\s*=\s*"([^"]+)"`)
-)
 
 func (p *flakeNixParser) Parse(filename string, content []byte) (*core.Result, error) {
 	var deps []core.Dependency
-	text := string(content)
 	seen := make(map[string]bool)
-
-	// Find inputs section
-	inputsStart := strings.Index(text, "inputs")
-	if inputsStart == -1 {
-		return &core.Result{}, nil
-	}
-
-	// Parse name.url = "..." pattern
-	for _, match := range flakeInputURLRegex.FindAllStringSubmatch(text, -1) {
-		name := match[1]
-		url := match[2]
-
-		if seen[name] {
+	for _, input := range flakeInputs(parseNixBindings(content)) {
+		version, ok := flakeInputVersion(input.fields)
+		if !ok || seen[input.name] {
 			continue
 		}
-		seen[name] = true
-
-		version := parseFlakeURL(url)
-
+		seen[input.name] = true
 		deps = append(deps, core.Dependency{
-			Name:    name,
+			Name:    input.name,
 			Version: version,
 			Scope:   core.Runtime,
 			Direct:  true,
 		})
 	}
-
-	// Parse name = { url = "..."; } pattern
-	for _, match := range flakeInputRegex.FindAllStringSubmatch(text, -1) {
-		name := match[1]
-		url := match[2]
-
-		if seen[name] {
-			continue
-		}
-		seen[name] = true
-
-		version := parseFlakeURL(url)
-
-		deps = append(deps, core.Dependency{
-			Name:    name,
-			Version: version,
-			Scope:   core.Runtime,
-			Direct:  true,
-		})
-	}
-
 	return &core.Result{Dependencies: deps}, nil
+}
+
+type flakeInput struct {
+	name   string
+	fields map[string]string
+}
+
+// flakeInputs groups the inputs.NAME.FIELD bindings by input name.
+func flakeInputs(bindings []nixBinding) []flakeInput {
+	var inputs []flakeInput
+	index := make(map[string]int)
+	for _, binding := range bindings {
+		if len(binding.path) != 3 || binding.path[0] != "inputs" {
+			continue
+		}
+		name, field := binding.path[1], binding.path[2]
+		i, ok := index[name]
+		if !ok {
+			i = len(inputs)
+			index[name] = i
+			inputs = append(inputs, flakeInput{name: name, fields: make(map[string]string)})
+		}
+		if _, duplicate := inputs[i].fields[field]; !duplicate {
+			inputs[i].fields[field] = binding.value
+		}
+	}
+	return inputs
+}
+
+// flakeInputVersion reports the version of an input in url or attribute-set form.
+func flakeInputVersion(fields map[string]string) (string, bool) {
+	if ref := fields["ref"]; ref != "" {
+		return ref, true
+	}
+	if rev := fields["rev"]; rev != "" {
+		return rev, true
+	}
+	if url := fields["url"]; url != "" {
+		return parseFlakeURL(url), true
+	}
+	switch kind := fields["type"]; kind {
+	case "github", "gitlab", "sourcehut":
+		if fields["owner"] == "" || fields["repo"] == "" {
+			return "", false
+		}
+		return kind + ":" + fields["owner"] + "/" + fields["repo"], true
+	case "indirect":
+		if fields["id"] == "" {
+			return "", false
+		}
+		return fields["id"], true
+	case "path":
+		if fields["path"] == "" {
+			return "", false
+		}
+		return "path:" + fields["path"], true
+	}
+	return "", false
 }
 
 // parseFlakeURL extracts version info from a flake URL

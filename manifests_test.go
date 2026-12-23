@@ -1688,3 +1688,23 @@ func TestAlireManifestThroughParse(t *testing.T) {
 		}
 	}
 }
+
+func TestFlakeNixAttributeSetInputThroughParse(t *testing.T) {
+	t.Parallel()
+
+	result, err := Parse("flake.nix", []byte(`{
+  inputs.import-cargo = {
+    type = "github";
+    owner = "edolstra";
+    repo = "import-cargo";
+  };
+
+  outputs = { self, import-cargo }: {};
+}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Dependencies) != 1 || result.Dependencies[0].Name != "import-cargo" || !result.Dependencies[0].Direct {
+		t.Fatalf("dependencies = %+v, want one direct import-cargo", result.Dependencies)
+	}
+}
