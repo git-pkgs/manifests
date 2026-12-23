@@ -1,6 +1,9 @@
 package nix
 
-import "strings"
+import (
+	"bytes"
+	"strings"
+)
 
 // nixBinding is one literal string assignment found in the root attribute set
 // of a Nix file. path is the dotted attribute path with nested attribute sets
@@ -15,10 +18,7 @@ type nixToken struct {
 	value string
 }
 
-// parseNixBindings reads the bindings of the root attribute set that assign a
-// plain string. Anything else, such as expressions, interpolated strings,
-// lists and function bodies, is skipped. It never fails: malformed input
-// yields the bindings found before the problem.
+// parseNixBindings reads the plain-string bindings of the root attribute set.
 func parseNixBindings(content []byte) []nixBinding {
 	tokens := tokenizeNix(content)
 	position := 0
@@ -71,12 +71,12 @@ func parseNixAttrSet(tokens []nixToken, position int, prefix []string, bindings 
 			continue
 		}
 		if token.kind == 'i' && token.value == "inherit" {
-			position = skipNixValue(tokens, position)
+			position = skipNixStatement(tokens, position)
 			continue
 		}
 		path, next := parseNixAttrPath(tokens, position)
 		if len(path) == 0 || next >= len(tokens) || tokens[next].kind != '=' {
-			position = skipNixValue(tokens, position)
+			position = skipNixStatement(tokens, position)
 			continue
 		}
 		full := append(append([]string(nil), prefix...), path...)
@@ -91,10 +91,20 @@ func parseNixAttrSet(tokens []nixToken, position int, prefix []string, bindings 
 			*bindings = append(*bindings, nixBinding{path: full, value: value.value})
 			position += 2
 		default:
-			position = skipNixValue(tokens, position)
+			position = skipNixStatement(tokens, position)
 		}
 	}
 	return position
+}
+
+// skipNixStatement skips one statement and always makes progress, so a stray
+// closing bracket or parenthesis cannot stall the caller.
+func skipNixStatement(tokens []nixToken, position int) int {
+	next := skipNixValue(tokens, position)
+	if next == position && tokens[position].kind != '}' {
+		next++
+	}
+	return next
 }
 
 // parseNixAttrPath reads name or name.name... where each part is an
@@ -117,13 +127,11 @@ func parseNixAttrPath(tokens []nixToken, position int) ([]string, int) {
 	return path, position
 }
 
-// skipNixValue advances past the next semicolon that is not nested inside
-// braces, brackets or parentheses, or stops before a closing brace that ends
-// the surrounding attribute set.
+// skipNixValue advances past the next statement-ending semicolon.
 func skipNixValue(tokens []nixToken, position int) int {
-	depth := 0
+	depth, lets := 0, 0
 	for position < len(tokens) {
-		switch tokens[position].kind {
+		switch token := tokens[position]; token.kind {
 		case '{', '[', '(':
 			depth++
 		case '}', ']', ')':
@@ -132,8 +140,17 @@ func skipNixValue(tokens []nixToken, position int) int {
 			}
 			depth--
 		case ';':
-			if depth == 0 {
+			if depth == 0 && lets == 0 {
 				return position + 1
+			}
+		case 'i':
+			switch token.value {
+			case "let":
+				lets++
+			case "in":
+				if lets > 0 {
+					lets--
+				}
 			}
 		}
 		position++
@@ -141,9 +158,7 @@ func skipNixValue(tokens []nixToken, position int) int {
 	return position
 }
 
-// tokenizeNix splits Nix source into the tokens the reader above needs.
-// Comments are dropped. A string with interpolation, and an indented string,
-// is a non-literal token so its value is never trusted.
+// tokenizeNix splits Nix source into tokens, dropping comments.
 func tokenizeNix(content []byte) []nixToken {
 	var tokens []nixToken
 	for position := 0; position < len(content); {
@@ -156,7 +171,7 @@ func tokenizeNix(content []byte) []nixToken {
 				position++
 			}
 		case character == '/' && position+1 < len(content) && content[position+1] == '*':
-			end := strings.Index(string(content[position+2:]), "*/")
+			end := bytes.Index(content[position+2:], []byte("*/"))
 			if end < 0 {
 				return tokens
 			}

@@ -12,9 +12,7 @@ func init() {
 	core.Register("nix", core.Lockfile, &sourcesJSONParser{}, core.ExactMatch("sources.json"))
 }
 
-// flakeNixParser parses flake.nix files. It reads only the inputs attribute of
-// the root attribute set, without evaluating Nix, so declarations elsewhere
-// in the file, such as in outputs, are not mistaken for inputs.
+// flakeNixParser parses flake.nix files, reading only the root inputs attribute.
 type flakeNixParser struct{}
 
 func (p *flakeNixParser) Parse(filename string, content []byte) (*core.Result, error) {
@@ -41,9 +39,7 @@ type flakeInput struct {
 	fields map[string]string
 }
 
-// flakeInputs groups the literal inputs.NAME.FIELD bindings by input name, in
-// order of first appearance. Nested overrides (inputs.NAME.inputs...) and
-// follows entries are not fields of the input itself and are left out.
+// flakeInputs groups the inputs.NAME.FIELD bindings by input name.
 func flakeInputs(bindings []nixBinding) []flakeInput {
 	var inputs []flakeInput
 	index := make(map[string]int)
@@ -65,11 +61,14 @@ func flakeInputs(bindings []nixBinding) []flakeInput {
 	return inputs
 }
 
-// flakeInputVersion reports the version of an input written either as a url or
-// as the attribute-set form (type, owner, repo, ref, rev, id, path). It
-// reports false for an input with neither, such as one that only follows
-// another.
+// flakeInputVersion reports the version of an input in url or attribute-set form.
 func flakeInputVersion(fields map[string]string) (string, bool) {
+	if ref := fields["ref"]; ref != "" {
+		return ref, true
+	}
+	if rev := fields["rev"]; rev != "" {
+		return rev, true
+	}
 	if url := fields["url"]; url != "" {
 		return parseFlakeURL(url), true
 	}
@@ -77,12 +76,6 @@ func flakeInputVersion(fields map[string]string) (string, bool) {
 	case "github", "gitlab", "sourcehut":
 		if fields["owner"] == "" || fields["repo"] == "" {
 			return "", false
-		}
-		if ref := fields["ref"]; ref != "" {
-			return ref, true
-		}
-		if rev := fields["rev"]; rev != "" {
-			return rev, true
 		}
 		return kind + ":" + fields["owner"] + "/" + fields["repo"], true
 	case "indirect":
