@@ -3,7 +3,6 @@ package nix
 import (
 	"encoding/json"
 	"github.com/git-pkgs/manifests/internal/core"
-	"regexp"
 	"strings"
 )
 
@@ -13,68 +12,91 @@ func init() {
 	core.Register("nix", core.Lockfile, &sourcesJSONParser{}, core.ExactMatch("sources.json"))
 }
 
-// flakeNixParser parses flake.nix files.
+// flakeNixParser parses flake.nix files. It reads only the inputs attribute of
+// the root attribute set, without evaluating Nix, so declarations elsewhere
+// in the file, such as in outputs, are not mistaken for inputs.
 type flakeNixParser struct{}
-
-var (
-	// Match: name.url = "github:owner/repo" or name = { url = "github:owner/repo"; }
-	// Note: names can contain hyphens like "flake-utils"
-	flakeInputURLRegex = regexp.MustCompile(`([\w-]+)\.url\s*=\s*"([^"]+)"`)
-	flakeInputRegex    = regexp.MustCompile(`([\w-]+)\s*=\s*\{\s*url\s*=\s*"([^"]+)"`)
-)
 
 func (p *flakeNixParser) Parse(filename string, content []byte) (*core.Result, error) {
 	var deps []core.Dependency
-	text := string(content)
 	seen := make(map[string]bool)
-
-	// Find inputs section
-	inputsStart := strings.Index(text, "inputs")
-	if inputsStart == -1 {
-		return &core.Result{}, nil
-	}
-
-	// Parse name.url = "..." pattern
-	for _, match := range flakeInputURLRegex.FindAllStringSubmatch(text, -1) {
-		name := match[1]
-		url := match[2]
-
-		if seen[name] {
+	for _, input := range flakeInputs(parseNixBindings(content)) {
+		version, ok := flakeInputVersion(input.fields)
+		if !ok || seen[input.name] {
 			continue
 		}
-		seen[name] = true
-
-		version := parseFlakeURL(url)
-
+		seen[input.name] = true
 		deps = append(deps, core.Dependency{
-			Name:    name,
+			Name:    input.name,
 			Version: version,
 			Scope:   core.Runtime,
 			Direct:  true,
 		})
 	}
-
-	// Parse name = { url = "..."; } pattern
-	for _, match := range flakeInputRegex.FindAllStringSubmatch(text, -1) {
-		name := match[1]
-		url := match[2]
-
-		if seen[name] {
-			continue
-		}
-		seen[name] = true
-
-		version := parseFlakeURL(url)
-
-		deps = append(deps, core.Dependency{
-			Name:    name,
-			Version: version,
-			Scope:   core.Runtime,
-			Direct:  true,
-		})
-	}
-
 	return &core.Result{Dependencies: deps}, nil
+}
+
+type flakeInput struct {
+	name   string
+	fields map[string]string
+}
+
+// flakeInputs groups the literal inputs.NAME.FIELD bindings by input name, in
+// order of first appearance. Nested overrides (inputs.NAME.inputs...) and
+// follows entries are not fields of the input itself and are left out.
+func flakeInputs(bindings []nixBinding) []flakeInput {
+	var inputs []flakeInput
+	index := make(map[string]int)
+	for _, binding := range bindings {
+		if len(binding.path) != 3 || binding.path[0] != "inputs" {
+			continue
+		}
+		name, field := binding.path[1], binding.path[2]
+		i, ok := index[name]
+		if !ok {
+			i = len(inputs)
+			index[name] = i
+			inputs = append(inputs, flakeInput{name: name, fields: make(map[string]string)})
+		}
+		if _, duplicate := inputs[i].fields[field]; !duplicate {
+			inputs[i].fields[field] = binding.value
+		}
+	}
+	return inputs
+}
+
+// flakeInputVersion reports the version of an input written either as a url or
+// as the attribute-set form (type, owner, repo, ref, rev, id, path). It
+// reports false for an input with neither, such as one that only follows
+// another.
+func flakeInputVersion(fields map[string]string) (string, bool) {
+	if url := fields["url"]; url != "" {
+		return parseFlakeURL(url), true
+	}
+	switch kind := fields["type"]; kind {
+	case "github", "gitlab", "sourcehut":
+		if fields["owner"] == "" || fields["repo"] == "" {
+			return "", false
+		}
+		if ref := fields["ref"]; ref != "" {
+			return ref, true
+		}
+		if rev := fields["rev"]; rev != "" {
+			return rev, true
+		}
+		return kind + ":" + fields["owner"] + "/" + fields["repo"], true
+	case "indirect":
+		if fields["id"] == "" {
+			return "", false
+		}
+		return fields["id"], true
+	case "path":
+		if fields["path"] == "" {
+			return "", false
+		}
+		return "path:" + fields["path"], true
+	}
+	return "", false
 }
 
 // parseFlakeURL extracts version info from a flake URL
