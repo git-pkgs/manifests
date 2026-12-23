@@ -151,18 +151,17 @@ func setupDependencies(source string) ([]core.Dependency, core.ExtractionStatus,
 			}
 			if !literal {
 				report(location, "requirement is not a string literal")
-				continue
+				return false
 			}
 			values = append(values, value.String())
 		}
-		if len(values) != len(items) {
-			return false
-		}
+		reportedParseError := false
 		for _, value := range values {
 			if requirement, ok := parsePEP508Requirement(value); ok {
 				dependencies = append(dependencies, requirement.dependency(scope))
-			} else {
+			} else if !reportedParseError {
 				report(location, "could not parse requirement string")
+				reportedParseError = true
 			}
 		}
 		return true
