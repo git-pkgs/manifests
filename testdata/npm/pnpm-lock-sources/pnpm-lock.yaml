@@ -1,0 +1,40 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+packages:
+
+  a@git+ssh://git@github.com/owner/a.git#1111111111111111111111111111111111111111:
+    resolution: {commit: 1111111111111111111111111111111111111111, repo: git@github.com:owner/a.git, type: git}
+    version: 1.2.3
+
+  b@https://codeload.github.com/owner/b/tar.gz/2222222222222222222222222222222222222222:
+    resolution: {tarball: https://user:s3cret@codeload.github.com/owner/b/tar.gz/2222222222222222222222222222222222222222}
+    version: 1.0.0
+
+  c@2.0.0:
+    resolution: {integrity: sha512-abc, tarball: https://user:s3cret@npm.example.com/c/-/c-2.0.0.tgz}
+
+  d@https://github.com/owner/d.git#3333333333333333333333333333333333333333:
+    resolution:
+      commit: 3333333333333333333333333333333333333333
+      repo: https://github.com/owner/d.git
+      type: git
+    version: 0.1.0
+
+  e@1.0.0:
+    resolution: {integrity: sha512-eee}
+
+snapshots:
+
+  a@git+ssh://git@github.com/owner/a.git#1111111111111111111111111111111111111111: {}
+
+  b@https://codeload.github.com/owner/b/tar.gz/2222222222222222222222222222222222222222: {}
+
+  c@2.0.0: {}
+
+  d@https://github.com/owner/d.git#3333333333333333333333333333333333333333: {}
+
+  e@1.0.0: {}

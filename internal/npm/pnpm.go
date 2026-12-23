@@ -95,6 +95,10 @@ type pnpmPackageState struct {
 	integrity string
 	tarball   string
 	dev       bool
+	// commit and repo come from a git resolution.
+	commit           string
+	repo             string
+	resolutionIndent int
 	// hosted marks a key such as github.com/user/repo/sha, named by its name and version fields.
 	hosted      bool
 	name        string
@@ -110,7 +114,12 @@ func buildDependency(deps []core.Dependency, state pnpmPackageState, packages ma
 	}
 	name, version := state.name, state.version
 	if !state.hosted {
-		name, version = parsePnpmPackageKey(state.key)
+		var keyVersion string
+		name, keyVersion = parsePnpmPackageKey(state.key)
+		// A Git or tarball key such as a@git+ssh://... carries the package version in its version field.
+		if version == "" {
+			version = keyVersion
+		}
 	}
 	if name == "" {
 		return deps
@@ -120,14 +129,55 @@ func buildDependency(deps []core.Dependency, state pnpmPackageState, packages ma
 		scope = core.Development
 	}
 	packages[strings.TrimPrefix(state.key, "/")] = len(deps)
-	return append(deps, core.Dependency{
-		Name:        name,
-		Version:     version,
-		Scope:       scope,
-		Direct:      false,
-		Integrity:   state.integrity,
-		RegistryURL: state.tarball,
-	})
+	dep := core.Dependency{
+		Name:      name,
+		Version:   version,
+		Scope:     scope,
+		Direct:    false,
+		Integrity: state.integrity,
+	}
+	if repo, ok := npmLockGitRepo(state.repo); ok && state.commit != "" {
+		setNpmLockSource(&dep, repo+"#"+state.commit)
+	} else if state.tarball != "" {
+		setNpmLockSource(&dep, state.tarball)
+	}
+	return append(deps, dep)
+}
+
+// updatePnpmResolution reads commit and repo from an inline or block resolution, so a
+// dependency named repo elsewhere in the package is not mistaken for one.
+func updatePnpmResolution(state *pnpmPackageState, line string) {
+	trimmed := strings.TrimSpace(line)
+	spaces := core.LeadingSpaces(line)
+	var fields string
+	switch {
+	case strings.HasPrefix(trimmed, "resolution:"):
+		fields = strings.TrimSpace(trimmed[len("resolution:"):])
+		state.resolutionIndent = 0
+		if fields == "" {
+			state.resolutionIndent = spaces
+			return
+		}
+		fields = strings.TrimSuffix(strings.TrimPrefix(fields, "{"), "}")
+	case state.resolutionIndent > 0 && spaces > state.resolutionIndent:
+		fields = trimmed
+	default:
+		state.resolutionIndent = 0
+		return
+	}
+	for _, field := range strings.Split(fields, ",") {
+		key, value, ok := strings.Cut(strings.TrimSpace(field), ":")
+		if !ok {
+			continue
+		}
+		value = strings.Trim(strings.TrimSpace(value), `'"`)
+		switch key {
+		case "commit":
+			state.commit = value
+		case "repo":
+			state.repo = value
+		}
+	}
 }
 
 // updatePackageState checks a line for integrity, tarball, or dev metadata and updates state accordingly.
@@ -143,8 +193,9 @@ func updatePackageState(state *pnpmPackageState, line string) {
 	}
 }
 
-// updateHostedPackageFields reads the name and version fields of a host-prefixed package.
-func updateHostedPackageFields(state *pnpmPackageState, line string, indent int) {
+// updatePackageFields reads the name and version fields of a package, which only
+// host-prefixed, Git and tarball packages write.
+func updatePackageFields(state *pnpmPackageState, line string, indent int) {
 	spaces := core.LeadingSpaces(line)
 	if state.fieldIndent == 0 && spaces > indent && strings.TrimSpace(line) != "" {
 		state.fieldIndent = spaces
@@ -223,12 +274,10 @@ func (p *pnpmLockParser) Parse(filename string, content []byte) (*core.Result, e
 			}
 			return true
 		}
-		if state.hosted {
-			updateHostedPackageFields(&state, line, indent)
-		}
-
 		// Collect metadata within a package block
 		if state.key != "" {
+			updatePackageFields(&state, line, indent)
+			updatePnpmResolution(&state, line)
 			updatePackageState(&state, line)
 		}
 		return true
