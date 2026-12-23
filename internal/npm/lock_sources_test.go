@@ -30,6 +30,30 @@ func TestNpmLockGitRepo(t *testing.T) {
 	}
 }
 
+func TestNpmLockCommitRepo(t *testing.T) {
+	for location, want := range map[string]string{
+		"https://git.example.com/group/proj":   "git+https://git.example.com/group/proj",
+		"http://git.example.com/group/proj":    "git+http://git.example.com/group/proj",
+		"https://github.com/owner/a.git":       "git+https://github.com/owner/a.git",
+		"git@github.com:owner/a.git":           "git+ssh://git@github.com/owner/a.git",
+		"git+ssh://git@github.com/owner/a.git": "git+ssh://git@github.com/owner/a.git",
+		"file:../a":                            "",
+		"":                                     "",
+	} {
+		got, ok := npmLockCommitRepo(location)
+		if got != want || ok != (want != "") {
+			t.Errorf("npmLockCommitRepo(%q) = %q, %v, want %q", location, got, ok, want)
+		}
+	}
+}
+
+// A yarn v1 resolved fragment can be a tarball sha1, so a bare URL stays a tarball there.
+func TestYarnResolvedBareURL(t *testing.T) {
+	if got := yarnResolved("https://git.example.com/group/proj#abc"); got != "https://git.example.com/group/proj" {
+		t.Errorf("yarnResolved = %q", got)
+	}
+}
+
 func TestYarnResolved(t *testing.T) {
 	for resolved, want := range map[string]string{
 		"https://registry.yarnpkg.com/a/-/a-1.0.0.tgz#89abcdef": "https://registry.yarnpkg.com/a/-/a-1.0.0.tgz",
@@ -54,6 +78,8 @@ func TestYarnBerryResolved(t *testing.T) {
 		"a@workspace:packages/a": "",
 		"fsevents@patch:fsevents@npm%3A2.3.2#optional!builtin<compat>": "",
 		"a@https://github.com/owner/a.git#head=main":                   "",
+		"a@https://git.example.com/group/proj#commit=abc":              "git+https://git.example.com/group/proj#abc",
+		"a@https://npm.example.com/a/-/a-1.0.0.tgz#commit=abc":         "git+https://npm.example.com/a/-/a-1.0.0.tgz#abc",
 		"": "",
 	} {
 		if got := yarnBerryResolved(resolution); got != want {

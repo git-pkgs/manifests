@@ -27,6 +27,10 @@ packages:
   e@1.0.0:
     resolution: {integrity: sha512-eee}
 
+  f@git+https://git.example.com/group/proj#5555555555555555555555555555555555555555:
+    resolution: {commit: 5555555555555555555555555555555555555555, repo: https://git.example.com/group/proj, type: git}
+    version: 0.2.0
+
 snapshots:
 
   a@git+ssh://git@github.com/owner/a.git#1111111111111111111111111111111111111111: {}
@@ -38,3 +42,5 @@ snapshots:
   d@https://github.com/owner/d.git#3333333333333333333333333333333333333333: {}
 
   e@1.0.0: {}
+
+  f@git+https://git.example.com/group/proj#5555555555555555555555555555555555555555: {}

@@ -70,7 +70,7 @@ func yarnBerryResolved(resolution string) string {
 	location, fragment, _ := strings.Cut(locator, "#")
 	for _, param := range strings.Split(fragment, "&") {
 		if commit, ok := strings.CutPrefix(param, "commit="); ok && commit != "" {
-			if repo, ok := npmLockGitRepo(location); ok {
+			if repo, ok := npmLockCommitRepo(location); ok {
 				return repo + "#" + commit
 			}
 		}

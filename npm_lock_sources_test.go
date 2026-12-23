@@ -10,6 +10,7 @@ const (
 	lockSourceB = "2222222222222222222222222222222222222222"
 	lockSourceC = "3333333333333333333333333333333333333333"
 	lockSourceD = "4444444444444444444444444444444444444444"
+	lockSourceE = "5555555555555555555555555555555555555555"
 )
 
 type lockSource struct {
@@ -54,6 +55,8 @@ func TestYarnAndPnpmLockSources(t *testing.T) {
 			sshA,
 			lockSourceCredentialed,
 			{"d", "1.0.0", "", Source{}, "pkg:npm/d@1.0.0"},
+			// A self-hosted repository written without .git is still Git.
+			lockSourceGit("e", "0.2.0", "git+https://git.example.com/group/proj", lockSourceE, "git%2Bhttps:%2F%2Fgit.example.com%2Fgroup%2Fproj"),
 		}},
 		{"testdata/npm/pnpm-lock-sources/pnpm-lock.yaml", "pnpm-lock.yaml", []lockSource{
 			sshA,
@@ -61,6 +64,7 @@ func TestYarnAndPnpmLockSources(t *testing.T) {
 			lockSourceCredentialed,
 			lockSourceGit("d", "0.1.0", "git+https://github.com/owner/d.git", lockSourceC, "git%2Bhttps:%2F%2Fgithub.com%2Fowner%2Fd.git"),
 			{"e", "1.0.0", "", Source{}, "pkg:npm/e@1.0.0"},
+			lockSourceGit("f", "0.2.0", "git+https://git.example.com/group/proj", lockSourceE, "git%2Bhttps:%2F%2Fgit.example.com%2Fgroup%2Fproj"),
 		}},
 	}
 	for _, tt := range tests {

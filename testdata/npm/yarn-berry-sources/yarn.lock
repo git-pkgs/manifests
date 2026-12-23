@@ -30,3 +30,9 @@ __metadata:
   checksum: 10c0/dddd
   languageName: node
   linkType: hard
+
+"e@https://git.example.com/group/proj":
+  version: 0.2.0
+  resolution: "e@https://git.example.com/group/proj#commit=5555555555555555555555555555555555555555"
+  languageName: node
+  linkType: hard

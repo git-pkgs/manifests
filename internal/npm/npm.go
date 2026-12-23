@@ -559,6 +559,18 @@ func npmLockGitRepo(location string) (string, bool) {
 	return "", false
 }
 
+// npmLockCommitRepo reads a repository the lockfile already marks as Git with a
+// commit, where an http(s) URL needs no .git suffix, as for https://git.example.com/group/proj.
+func npmLockCommitRepo(location string) (string, bool) {
+	if repo, ok := npmLockGitRepo(location); ok {
+		return repo, true
+	}
+	if strings.HasPrefix(location, "https://") || strings.HasPrefix(location, "http://") {
+		return "git+" + location, true
+	}
+	return "", false
+}
+
 // setNpmLockSource records where a lockfile entry was resolved from: a Git
 // repository or a tarball URL as its Source, a registry as its RegistryURL.
 func setNpmLockSource(dep *core.Dependency, resolved string) {

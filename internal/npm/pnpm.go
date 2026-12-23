@@ -136,7 +136,7 @@ func buildDependency(deps []core.Dependency, state pnpmPackageState, packages ma
 		Direct:    false,
 		Integrity: state.integrity,
 	}
-	if repo, ok := npmLockGitRepo(state.repo); ok && state.commit != "" {
+	if repo, ok := npmLockCommitRepo(state.repo); ok && state.commit != "" {
 		setNpmLockSource(&dep, repo+"#"+state.commit)
 	} else if state.tarball != "" {
 		setNpmLockSource(&dep, state.tarball)
