@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/git-pkgs/manifests/internal/core"
+	"github.com/git-pkgs/purl"
 )
 
 func init() {
@@ -364,9 +365,12 @@ func (p *npmPackageLockParser) Parse(filename string, content []byte) (*core.Res
 	}
 
 	// npm writes one key per line, which the line scanner reads without
-	// decoding the document.
-	if deps := parsePackageLockV3Lines(content); len(deps) > 0 {
-		return &core.Result{Dependencies: deps}, nil
+	// decoding the document, so a string with an escape or an object written
+	// on one line goes to the decoder.
+	if bytes.IndexByte(content, '\\') < 0 && !bytes.Contains(content, []byte(`{"`)) && !bytes.Contains(content, []byte(`{ "`)) {
+		if deps := parsePackageLockV3Lines(content); len(deps) > 0 {
+			return &core.Result{Dependencies: deps}, nil
+		}
 	}
 
 	// Any other formatting, compact JSON included.
@@ -417,14 +421,6 @@ func appendPackageLockV1(result []core.Dependency, deps map[string]packageLockDe
 	for installName, dep := range deps {
 		// A v1 alias keeps the real package in its version: "npm:lodash@4.17.21".
 		name, version := parseNpmAlias(installName, dep.Version)
-		registryURL := dep.Resolved
-		// For Git dependencies v1 stores the resolved repository#commit in version.
-		if repo, commit, _ := strings.Cut(version, "#"); commit != "" {
-			switch npmDependencySource(repo).Kind {
-			case core.SourceGit, core.SourceGitHub:
-				registryURL, version = repo, commit
-			}
-		}
 		scope := core.Runtime
 		if dep.Dev {
 			scope = core.Development
@@ -432,14 +428,26 @@ func appendPackageLockV1(result []core.Dependency, deps map[string]packageLockDe
 			scope = core.Optional
 		}
 
-		result = append(result, core.Dependency{
-			Name:        name,
-			Version:     version,
-			Scope:       scope,
-			Integrity:   dep.Integrity,
-			Direct:      false,
-			RegistryURL: registryURL,
-		})
+		dependency := core.Dependency{
+			Name:      name,
+			Version:   version,
+			Scope:     scope,
+			Integrity: dep.Integrity,
+			Direct:    false,
+		}
+		// For Git and tarball URL dependencies v1 stores the location in
+		// version and no package version.
+		if source, ok := npmLockGitSource(version); ok {
+			dependency.Version, dependency.Source = "", source
+			dependency.PURL = npmGitPURL(dependency)
+		} else if npmDependencySource(version).Kind == core.SourceURL {
+			tarball := core.WithoutCredentials(version)
+			dependency.Version, dependency.Source = "", core.Source{Kind: core.SourceURL, Value: tarball}
+			dependency.PURL = npmQualifiedPURL(dependency, "download_url", tarball)
+		} else {
+			setNpmLockSource(&dependency, dep.Resolved)
+		}
+		result = append(result, dependency)
 
 		if len(dep.Dependencies) > 0 {
 			result = appendPackageLockV1(result, dep.Dependencies)
@@ -468,8 +476,17 @@ func (e *packageLockEntry) reset(path string) {
 	*e = packageLockEntry{Path: path}
 }
 
+// hasContent reports whether the entry describes a package. A Git entry is
+// identified by its commit, so it may have no version.
 func (e *packageLockEntry) hasContent() bool {
-	return e.Path != "" && (e.Version != "" || e.Link)
+	if e.Path == "" {
+		return false
+	}
+	if e.Version != "" || e.Link {
+		return true
+	}
+	_, git := npmLockGitSource(e.Resolved)
+	return git
 }
 
 func (e *packageLockEntry) toDependency(directDependencies map[string]bool) (core.Dependency, bool) {
@@ -478,7 +495,7 @@ func (e *packageLockEntry) toDependency(directDependencies map[string]bool) (cor
 		return core.Dependency{}, false
 	}
 	installName := extractPackageName(e.Path)
-	if installName == "" || (e.Version == "" && !e.Link) {
+	if installName == "" || !e.hasContent() {
 		return core.Dependency{}, false
 	}
 	name := installName
@@ -494,15 +511,136 @@ func (e *packageLockEntry) toDependency(directDependencies map[string]bool) (cor
 	topLevel := !strings.Contains(strings.TrimPrefix(e.Path, "node_modules/"), "node_modules/")
 	// Root dependencies are keyed by install name, so an alias is matched by it.
 	direct := topLevel && directDependencies[installName]
-	return core.Dependency{
+	dependency := core.Dependency{
 		Name:        name,
 		Version:     e.Version,
 		Scope:       scope,
 		Integrity:   e.Integrity,
 		Direct:      direct,
 		DirectKnown: directDependencies != nil,
-		RegistryURL: e.Resolved,
-	}, true
+	}
+	setNpmLockSource(&dependency, e.Resolved)
+	return dependency, true
+}
+
+// npmLockGitSource reads a resolved Git locator, written as repository#commit.
+func npmLockGitSource(locator string) (core.Source, bool) {
+	repo, commit, _ := strings.Cut(locator, "#")
+	if commit == "" {
+		return core.Source{}, false
+	}
+	source := npmDependencySource(repo)
+	switch source.Kind {
+	case core.SourceGit, core.SourceGitHub:
+		source.Value = core.WithoutCredentials(source.Value)
+		source.Ref = commit
+		return source, true
+	}
+	return core.Source{}, false
+}
+
+// setNpmLockSource records where a lockfile entry was resolved from: a Git
+// repository or a tarball URL as its Source, a registry as its RegistryURL.
+func setNpmLockSource(dep *core.Dependency, resolved string) {
+	source, ok := npmLockGitSource(resolved)
+	if ok {
+		dep.Source = source
+		dep.PURL = npmGitPURL(*dep)
+		return
+	}
+	dep.RegistryURL = core.WithoutCredentials(resolved)
+	registry, ok := npmTarballRegistry(dep.Name, dep.Version, dep.RegistryURL)
+	switch {
+	case ok && purl.IsNonDefaultRegistry("npm", registry):
+		// The purl names the registry, which the tarball URL only contains.
+		dep.PURL = purl.BuildPURLString("npm", dep.Name, dep.Version, registry)
+	case !ok && npmDependencySource(dep.RegistryURL).Kind == core.SourceURL && purl.IsNonDefaultRegistry("npm", dep.RegistryURL):
+		dep.Source = core.Source{Kind: core.SourceURL, Value: dep.RegistryURL}
+		dep.PURL = npmQualifiedPURL(*dep, "download_url", dep.RegistryURL)
+		dep.RegistryURL = ""
+	}
+}
+
+// npmTarballRegistry returns the registry a tarball was downloaded from, for
+// URLs in the <registry>/<name>/-/<file> layout npm registries serve and the
+// layouts of GitHub Packages and JSR.
+func npmTarballRegistry(name, version, tarball string) (string, bool) {
+	if i := strings.IndexAny(tarball, "?#"); i >= 0 {
+		tarball = tarball[:i]
+	}
+	names := []string{name, strings.Replace(name, "/", "%2f", 1), strings.Replace(name, "/", "%2F", 1)}
+	// GitLab serves every project route under <project>/-/, so the file has
+	// to be the package's tarball name, which carries at most a scope.
+	if prefix, file, ok := strings.Cut(tarball, "/-/"); ok && isNpmTarballFile(name, file) {
+		for _, escaped := range names {
+			if registry, ok := strings.CutSuffix(prefix, "/"+escaped); ok {
+				return registry, true
+			}
+		}
+	}
+	// GitHub Packages keeps the case the package was published under.
+	lower := strings.ToLower(tarball)
+	for _, escaped := range names {
+		layout := strings.ToLower("/download/" + escaped + "/" + version + "/")
+		if i := strings.Index(lower, layout); i >= 0 && isHex(lower[i+len(layout):]) {
+			return tarball[:i], true
+		}
+	}
+	// JSR serves <registry>/~/<n>/<name>/<version>.tgz.
+	for _, escaped := range names {
+		prefix, ok := strings.CutSuffix(tarball, "/"+escaped+"/"+version+".tgz")
+		if i := strings.LastIndex(prefix, "/~/"); ok && i >= 0 && !strings.Contains(prefix[i+len("/~/"):], "/") {
+			return prefix[:i], true
+		}
+	}
+	return "", false
+}
+
+func isNpmTarballFile(name, file string) bool {
+	if strings.Count(file, "/") > 1 {
+		return false
+	}
+	base := file[strings.LastIndexByte(file, '/')+1:]
+	unscoped := name[strings.LastIndexByte(name, '/')+1:]
+	return strings.HasSuffix(base, ".tgz") && strings.HasPrefix(base, unscoped+"-")
+}
+
+func isHex(s string) bool {
+	for _, c := range s {
+		if !strings.ContainsRune("0123456789abcdef", c) {
+			return false
+		}
+	}
+	return s != ""
+}
+
+// npmGitHosts maps npm's hosted Git shorthands to the URL they stand for.
+var npmGitHosts = map[string]string{
+	"gitlab":    "git+https://gitlab.com/",
+	"bitbucket": "git+https://bitbucket.org/",
+	"gist":      "git+https://gist.github.com/",
+}
+
+// npmGitPURL builds the purl of a package installed from Git. The repository
+// and commit go in vcs_url, since the name and version alone would identify
+// the registry package.
+func npmGitPURL(dep core.Dependency) string {
+	repo := dep.Source.Value
+	if dep.Source.Kind == core.SourceGitHub {
+		repo = "git+https://github.com/" + strings.TrimSuffix(repo, ".git") + ".git"
+	} else if host, path, ok := strings.Cut(repo, ":"); ok && npmGitHosts[host] != "" {
+		repo = npmGitHosts[host] + strings.TrimSuffix(path, ".git") + ".git"
+	}
+	return npmQualifiedPURL(dep, "vcs_url", repo+"@"+dep.Source.Ref)
+}
+
+// npmQualifiedPURL builds the purl of a dependency with one more qualifier.
+func npmQualifiedPURL(dep core.Dependency, key, value string) string {
+	parsed, err := purl.Parse(purl.BuildPURLString("npm", dep.Name, dep.Version, ""))
+	if err != nil {
+		return ""
+	}
+	return parsed.WithQualifier(key, value).String()
 }
 
 func parsePackageLockDirectDependencies(content []byte) map[string]bool {
@@ -872,14 +1010,15 @@ func parseNpmLsDeps(deps map[string]npmLsDep, seen map[string]bool) []core.Depen
 			scope = core.Development
 		}
 
-		result = append(result, core.Dependency{
-			Name:        name,
-			Version:     dep.Version,
-			Scope:       scope,
-			Integrity:   dep.Integrity,
-			Direct:      false,
-			RegistryURL: dep.Resolved,
-		})
+		dependency := core.Dependency{
+			Name:      name,
+			Version:   dep.Version,
+			Scope:     scope,
+			Integrity: dep.Integrity,
+			Direct:    false,
+		}
+		setNpmLockSource(&dependency, dep.Resolved)
+		result = append(result, dependency)
 
 		// Recursively add nested dependencies
 		if len(dep.Dependencies) > 0 {
