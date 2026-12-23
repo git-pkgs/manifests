@@ -30,7 +30,7 @@ func (p *alireParser) Parse(filename string, content []byte) (*core.Result, erro
 	pins := readPins(document["pins"])
 	locations := make(map[string]int)
 	for _, declared := range readDependencies(document["depends-on"], "") {
-		source := pins[declared.name]
+		source := pins[declared.name].source
 		result.Dependencies = append(result.Dependencies, core.Dependency{
 			Name:    declared.name,
 			Version: declared.constraint,
@@ -57,9 +57,10 @@ func (p *alireParser) Parse(filename string, content []byte) (*core.Result, erro
 	sort.Strings(names)
 	for _, name := range names {
 		result.Replacements = append(result.Replacements, core.Replacement{
-			Name:     name,
-			Source:   pins[name],
-			Location: "pins/" + url.PathEscape(name),
+			Name:               name,
+			ReplacementVersion: pins[name].version,
+			Source:             pins[name].source,
+			Location:           "pins/" + url.PathEscape(name),
 		})
 	}
 	return result, nil
@@ -71,11 +72,7 @@ type alireDependency struct {
 	marker     string
 }
 
-// readDependencies reads a depends-on value: a table, or an array of tables,
-// of crate = "range" entries. A key written case(variable) selects entries by
-// the variable's value, and each selected set is reported with a marker such
-// as os=linux. Entries are returned in sorted key order, except that array
-// elements keep their order.
+// readDependencies reads keys in sorted order and array elements in source order.
 func readDependencies(value any, marker string) []alireDependency {
 	var found []alireDependency
 	switch typed := value.(type) {
@@ -106,8 +103,6 @@ func readDependencies(value any, marker string) []alireDependency {
 	return found
 }
 
-// readCases reads the table behind a case(variable) key, whose keys are the
-// values of the variable.
 func readCases(value any, variable, marker string) []alireDependency {
 	cases, ok := value.(map[string]any)
 	if !ok {
@@ -129,7 +124,6 @@ func readCases(value any, variable, marker string) []alireDependency {
 	return found
 }
 
-// caseVariable returns the variable of a case(variable) key.
 func caseVariable(key string) (string, bool) {
 	rest, ok := strings.CutPrefix(key, "case(")
 	if !ok || !strings.HasSuffix(rest, ")") {
@@ -139,10 +133,8 @@ func caseVariable(key string) (string, bool) {
 	return variable, variable != ""
 }
 
-// readPins reads pins: a table, or an array of tables, of crate = { path = ...
-// } or { url = ..., commit = ... } overrides.
-func readPins(value any) map[string]core.Source {
-	pins := make(map[string]core.Source)
+func readPins(value any) map[string]alirePin {
+	pins := make(map[string]alirePin)
 	var tables []map[string]any
 	switch typed := value.(type) {
 	case []map[string]any:
@@ -162,32 +154,39 @@ func readPins(value any) map[string]core.Source {
 			if !ok {
 				continue
 			}
-			if source, ok := pinSource(fields); ok {
-				pins[name] = source
+			if pin, ok := readPin(fields); ok {
+				pins[name] = pin
 			}
 		}
 	}
 	return pins
 }
 
-func pinSource(fields map[string]any) (core.Source, bool) {
+type alirePin struct {
+	source  core.Source
+	version string
+}
+
+func readPin(fields map[string]any) (alirePin, bool) {
 	text := func(key string) string {
 		value, _ := fields[key].(string)
 		return value
 	}
-	if path := text("path"); path != "" {
-		return core.Source{Kind: core.SourcePath, Value: path}, true
-	}
-	if remote := text("url"); remote != "" {
-		return core.Source{
+	switch {
+	case text("path") != "":
+		return alirePin{source: core.Source{Kind: core.SourcePath, Value: text("path")}}, true
+	case text("url") != "":
+		return alirePin{source: core.Source{
 			Kind:   core.SourceGit,
-			Value:  remote,
+			Value:  text("url"),
 			Branch: text("branch"),
 			Ref:    text("commit"),
 			Rel:    text("subdir"),
-		}, true
+		}}, true
+	case text("version") != "":
+		return alirePin{version: text("version")}, true
 	}
-	return core.Source{}, false
+	return alirePin{}, false
 }
 
 func stringOrList(value any) []string {

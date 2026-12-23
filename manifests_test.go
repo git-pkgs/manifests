@@ -1666,7 +1666,7 @@ func TestAlireManifestThroughParse(t *testing.T) {
 	if !ok || ecosystem != "alire" || kind != Manifest {
 		t.Fatalf("Identify = %q, %q, %v; want alire manifest", ecosystem, kind, ok)
 	}
-	content, err := os.ReadFile("testdata/alire/alire.toml")
+	content, err := os.ReadFile("testdata/alire/utilada_aws-2.7.0.toml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1674,7 +1674,7 @@ func TestAlireManifestThroughParse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Ecosystem != "alire" || result.Name != "hello_app" || len(result.Dependencies) != 5 {
+	if result.Ecosystem != "alire" || result.Name != "utilada_aws" || len(result.Dependencies) != 7 {
 		t.Fatalf("got ecosystem %q name %q with %d dependencies", result.Ecosystem, result.Name, len(result.Dependencies))
 	}
 	for _, dependency := range result.Dependencies {

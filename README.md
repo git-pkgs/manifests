@@ -871,11 +871,15 @@ type.
 list). Each `depends-on` entry is a direct runtime dependency whose `Version`
 is the range as written (`^1.0.0`, `*`). `depends-on` may be a table or an
 array of tables. An entry under a `case(variable)` key keeps its condition in
-`Marker`, for example `os=linux`; the condition is not evaluated. A `pins`
-entry with a `path`, or with a `url` and optional `commit`, `branch` or
-`subdir`, is reported as a replacement and as the `Source` of a matching
-dependency, so a registry dependency can be told apart from a local or Git
-override.
+`Marker`, for example `os=linux`; the condition is not evaluated. Keys are
+copied through verbatim: `...` is the default branch, so it gives
+`os=...`, and an alternation such as `homebrew|macports` gives
+`distribution=homebrew|macports`. A `pins` entry with a `path`, or with a
+`url` and optional `commit`, `branch` or `subdir`, is reported as a
+replacement and as the `Source` of a matching dependency, so a registry
+dependency can be told apart from a local or Git override. A pin with only a
+`version` is reported as a replacement with `ReplacementVersion` set and no
+`Source`.
 
 ### Vendor Discovery
 
