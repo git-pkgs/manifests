@@ -39,6 +39,7 @@ func main() {
 
 | Ecosystem | Manifests | Lockfiles |
 |-----------|-----------|-----------|
+| alire | alire.toml | |
 | alpine | APKBUILD | |
 | apm | apm.yml | apm.lock.yaml, apm.lock |
 | arch | PKGBUILD | |
@@ -861,6 +862,20 @@ Parsing does not execute scripts, evaluate conditions or follow script paths. Ru
 
 Chef cookbook and Vagrant box PURLs remain empty while `chef` and `vagrant`
 are only candidate Package URL types without accepted name and namespace rules.
+Alire crate PURLs are empty too, because Alire has no registered Package URL
+type.
+
+### Alire manifests
+
+`alire.toml` supplies the crate `name`, `version` and `licenses` (a string or a
+list). Each `depends-on` entry is a direct runtime dependency whose `Version`
+is the range as written (`^1.0.0`, `*`). `depends-on` may be a table or an
+array of tables. An entry under a `case(variable)` key keeps its condition in
+`Marker`, for example `os=linux`; the condition is not evaluated. A `pins`
+entry with a `path`, or with a `url` and optional `commit`, `branch` or
+`subdir`, is reported as a replacement and as the `Source` of a matching
+dependency, so a registry dependency can be told apart from a local or Git
+override.
 
 ### Vendor Discovery
 
