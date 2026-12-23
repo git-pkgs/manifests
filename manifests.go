@@ -201,6 +201,10 @@ func Parse(filename string, content []byte, opts ...Options) (*ParseResult, erro
 		res = &core.Result{}
 	}
 
+	if res.Ecosystem != "" {
+		eco = res.Ecosystem
+	}
+
 	// Resolve the ecosystem and PURL of every dependency and declaration
 	for i := range res.Dependencies {
 		dep := &res.Dependencies[i]
@@ -308,10 +312,10 @@ func declarationPURL(ecosystem string, declaration core.Declaration) string {
 // makePURL creates a Package URL for a dependency.
 func makePURL(ecosystem, name, version, registryURL string) string {
 	// Chef and Vagrant are candidate PURL types without accepted name or
-	// namespace rules, and Alire and Buf have no registered PURL type. A Julia
+	// namespace rules, and Alire, Buf and Octave have no registered PURL type. A Julia
 	// PURL requires a UUID, which only its parser can supply.
 	switch ecosystem {
-	case "alire", "chef", "vagrant", "buf", "julia":
+	case "alire", "chef", "vagrant", "buf", "julia", "octave":
 		return ""
 	}
 	return purl.BuildPURLString(ecosystem, name, version, registryURL)

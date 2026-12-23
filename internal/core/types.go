@@ -243,6 +243,10 @@ type Diagnostic struct {
 
 // Result is the output of a single parser.
 type Result struct {
+	// Ecosystem overrides the ecosystem implied by the filename, for formats
+	// that share a filename with another ecosystem and are told apart by
+	// their content.
+	Ecosystem string
 	// Name is the package's own name as declared in the manifest, when
 	// the format has one. Empty for lockfiles and for manifest formats
 	// that only list dependencies (Gemfile, requirements.txt, etc.).

@@ -22,6 +22,9 @@ func (p *descriptionParser) Parse(filename string, content []byte) (*core.Result
 
 	// Parse key-value pairs, handling continuation lines
 	fields := parseDescriptionFields(text)
+	if isOctaveDescription(fields) {
+		return parseOctaveDescription(fields), nil
+	}
 
 	// Process Depends (runtime)
 	if depends, ok := fields["Depends"]; ok {

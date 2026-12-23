@@ -886,6 +886,19 @@ are only candidate Package URL types without accepted name and namespace rules.
 Alire crate PURLs are empty too, because Alire has no registered Package URL
 type.
 
+### Octave package descriptions
+
+GNU Octave and R both name their package description `DESCRIPTION`, so
+`Identify` reports `cran` for the filename alone and `Parse` decides from the
+content. A file with a `Name` field and no `Package` field is read as an Octave
+package, with `Ecosystem` `octave`; a file with a `Package` field, or with
+neither, is read as R as before. `Depends` entries become direct runtime
+dependencies and `BuildRequires` entries build dependencies. The `octave`
+entry in `Depends` is reported as a runtime `Requirement` instead of a
+dependency, as `R` is skipped for R packages. `License` is kept whole as one
+value because Octave allows free text there. Octave PURLs are empty, because
+Octave has no registered Package URL type.
+
 ### Alire manifests
 
 `alire.toml` supplies the crate `name`, `version` and `licenses` (a string or a

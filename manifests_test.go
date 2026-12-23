@@ -1741,3 +1741,46 @@ func TestChefLockfilesThroughParse(t *testing.T) {
 		}
 	}
 }
+
+func TestOctaveDescriptionThroughParse(t *testing.T) {
+	t.Parallel()
+
+	content, err := os.ReadFile("testdata/octave/statistics.DESCRIPTION")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := Parse("DESCRIPTION", content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Ecosystem != "octave" || result.Kind != Manifest || result.Name != "statistics" {
+		t.Fatalf("got ecosystem %q kind %q name %q", result.Ecosystem, result.Kind, result.Name)
+	}
+	if len(result.Requirements) != 1 || result.Requirements[0].Name != "octave" {
+		t.Errorf("requirements = %+v", result.Requirements)
+	}
+	if len(result.Dependencies) != 1 || result.Dependencies[0].Ecosystem != "octave" || result.Dependencies[0].PURL != "" {
+		t.Errorf("dependencies = %+v, want one octave dependency with no PURL", result.Dependencies)
+	}
+}
+
+func TestRDescriptionIsStillCRAN(t *testing.T) {
+	t.Parallel()
+
+	content, err := os.ReadFile("testdata/cran/DESCRIPTION")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := Parse("DESCRIPTION", content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Ecosystem != "cran" || result.Name != "ggplot2" {
+		t.Fatalf("got ecosystem %q name %q, want cran ggplot2", result.Ecosystem, result.Name)
+	}
+	for _, dependency := range result.Dependencies {
+		if dependency.PURL == "" {
+			t.Errorf("R dependency %s lost its PURL", dependency.Name)
+		}
+	}
+}
