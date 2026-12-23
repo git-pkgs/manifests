@@ -75,7 +75,7 @@ func main() {
 | julia | Project.toml, REQUIRE | Manifest.toml |
 | lean | lakefile.toml, lakefile.lean | lake-manifest.json |
 | luarocks | *.rockspec | |
-| maven | pom.xml, ivy.xml, build.gradle, build.gradle.kts, build.sbt, *.pom, libs.versions.toml (*.versions.toml), *-<version>.module (build/publications/*/module.json) | gradle.lockfile, gradle-dependencies-q.txt, maven-resolved-dependencies.txt, maven.graph.json, verification-metadata.xml, dependencies.lock, gradle-html-dependency-report.js, dependencies-*.dot, *-compile.xml, *-test.xml, *-runtime.xml, *-provided.xml |
+| maven | pom.xml, ivy.xml, build.gradle, build.gradle.kts, build.sbt, *.pom, dependencies.properties (*-dependencies.properties), libs.versions.toml (*.versions.toml), *-<version>.module (build/publications/*/module.json) | gradle.lockfile, gradle-dependencies-q.txt, maven-resolved-dependencies.txt, maven.graph.json, verification-metadata.xml, dependencies.lock, gradle-html-dependency-report.js, dependencies-*.dot, *-compile.xml, *-test.xml, *-runtime.xml, *-provided.xml |
 | nimble | *.nimble | |
 | nix | flake.nix | flake.lock, sources.json |
 | pre-commit | .pre-commit-config.yaml, prek.toml | |
@@ -663,7 +663,8 @@ with no recorded source keep a `cran` PURL.
 Parsers that do not preserve source locations leave `Declarations` empty.
 Declarations are available for `package.json`, Cargo manifests, `go.mod`, Python
 requirements files, `pyproject.toml`, GitHub Actions workflows, `gleam.toml`,
-`pom.xml`, Gradle version catalogs, Gradle module metadata, NuGet project and package files,
+`pom.xml`, Gradle version catalogs, Gradle module metadata, Ivy-style
+`dependencies.properties`, NuGet project and package files,
 `Directory.Packages.props`, pnpm catalogs in `pnpm-workspace.yaml`, Chef
 manifests and `Vagrantfile`. The Maven
 parser includes parents, dependencies, dependency management, plugins, plugin
@@ -675,6 +676,24 @@ next to a vendored jar) are parsed like `pom.xml`, except that the parent is
 never read from disk, even with `FSRoot` set. A published POM's parent lives
 in the repository under its own coordinates, so its default `../pom.xml` is an
 unrelated file. Versions inherited from the parent keep their `${...}` form.
+
+Ivy-style `dependencies.properties` files list Maven coordinates as Java
+properties, either as `name=group:artifact:version` or as
+`group:artifact=version`. A trailing classifier, as in
+`group:artifact:version:classifier`, is dropped from the package. Lines are
+split at the first unescaped `=`, because keys carry `:`. Comments,
+continuation lines and escapes such as `\:` follow `java.util.Properties`.
+A repeated key replaces the earlier value, even when the new value is not a
+coordinate. A ` #` note after a version is
+dropped. Entries that are not coordinates, such as `version.gax=2.31.2`, are
+skipped. Group and artifact must use Maven id characters (`A-Z`, `a-z`,
+`0-9`, `_`, `.`, `-`) and the group needs a letter. A version cannot contain
+`/`, so URLs and times such as `12:30:45` are skipped too. Each entry is a declaration located by its path escaped key. It is
+also a direct dependency, keeping the first version of a package named twice. A
+`<prefix>-dependencies.properties` file takes its scope from the prefix:
+`test` or `tests` is `test`, `dev`, `devel` or `development` is
+`development`, `build` is `build`, `optional` is `optional` and anything
+else is `runtime`.
 
 pnpm catalogs offer a version range that workspace packages opt into with a
 `catalog:` specifier, so each entry is a declaration without a matching
