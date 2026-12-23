@@ -50,7 +50,7 @@ func main() {
 | buf | buf.yaml | buf.lock |
 | cargo | Cargo.toml | Cargo.lock |
 | carthage | Cartfile, Cartfile.private | Cartfile.resolved |
-| chef | metadata.rb, metadata.json, Berksfile | |
+| chef | metadata.rb, metadata.json, Berksfile, Policyfile.rb | Berksfile.lock, Policyfile.lock.json |
 | clojars | project.clj, deps.edn, bb.edn | |
 | cocoapods | Podfile, *.podspec | Podfile.lock |
 | composer | composer.json | composer.lock |
