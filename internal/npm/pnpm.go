@@ -45,9 +45,14 @@ func isPnpmHostedKey(key string) bool {
 	return atIdx < 0 || (slashIdx >= 0 && slashIdx < atIdx)
 }
 
-// isPnpmLocalKey reports whether key points at a local tarball or directory.
+// isPnpmLocalKey reports whether key points at a local tarball or directory, written as
+// file:path in pnpm 5 and as name@file:path in pnpm 6 and later.
 func isPnpmLocalKey(key string) bool {
-	return strings.HasPrefix(key, "file:") || strings.HasPrefix(key, "link:")
+	if strings.HasPrefix(key, "file:") || strings.HasPrefix(key, "link:") {
+		return true
+	}
+	_, version := parsePnpmPackageKey(key)
+	return strings.HasPrefix(version, "file:") || strings.HasPrefix(version, "link:")
 }
 
 // extractPnpmIntegrity extracts sha hash from "integrity: shaXXX" pattern

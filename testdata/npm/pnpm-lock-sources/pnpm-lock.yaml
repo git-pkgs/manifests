@@ -37,6 +37,16 @@ packages:
   h@https://user:s3cret@codeload.github.com/owner/h/tar.gz/7777777777777777777777777777777777777777:
     resolution: {tarball: https://user:s3cret@codeload.github.com/owner/h/tar.gz/7777777777777777777777777777777777777777}
 
+  foo@file:packages/foo:
+    resolution: {directory: packages/foo, type: directory}
+
+  bar@file:vendor/bar-1.0.0.tgz:
+    resolution: {integrity: sha512-bar, tarball: file:vendor/bar-1.0.0.tgz}
+    version: 1.0.0
+
+  '@scope/baz@link:packages/baz':
+    resolution: {directory: packages/baz, type: directory}
+
 snapshots:
 
   a@git+ssh://git@github.com/owner/a.git#1111111111111111111111111111111111111111: {}
@@ -54,3 +64,9 @@ snapshots:
   g@git+ssh://git@github.com/owner/g.git#6666666666666666666666666666666666666666: {}
 
   h@https://user:s3cret@codeload.github.com/owner/h/tar.gz/7777777777777777777777777777777777777777: {}
+
+  foo@file:packages/foo: {}
+
+  bar@file:vendor/bar-1.0.0.tgz: {}
+
+  '@scope/baz@link:packages/baz': {}

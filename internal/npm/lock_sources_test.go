@@ -88,6 +88,26 @@ func TestYarnBerryResolved(t *testing.T) {
 	}
 }
 
+func TestIsPnpmLocalKey(t *testing.T) {
+	for key, want := range map[string]bool{
+		"file:vendor/foo-1.0.0.tgz":                   true,
+		"link:packages/bar":                           true,
+		"foo@file:packages/foo":                       true,
+		"bar@file:vendor/bar-1.0.0.tgz":               true,
+		"@scope/baz@link:packages/baz":                true,
+		"/foo@file:packages/foo(react@18.2.0)":        true,
+		"foo@1.0.0":                                   false,
+		"@scope/foo@1.0.0":                            false,
+		"/foo/1.0.0":                                  false,
+		"a@git+ssh://git@github.com/owner/a.git#abc":  false,
+		"b@https://codeload.github.com/o/b/tar.gz/ab": false,
+	} {
+		if got := isPnpmLocalKey(key); got != want {
+			t.Errorf("isPnpmLocalKey(%q) = %v, want %v", key, got, want)
+		}
+	}
+}
+
 func TestPnpmVersionField(t *testing.T) {
 	content := []byte(`lockfileVersion: '9.0'
 
