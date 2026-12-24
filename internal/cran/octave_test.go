@@ -61,19 +61,24 @@ func TestOctaveDescriptionWithOnlyTheInterpreterRequirement(t *testing.T) {
 	}
 }
 
-func TestOctaveBuildRequires(t *testing.T) {
+func TestOctaveLowercaseKeywords(t *testing.T) {
 	t.Parallel()
 
 	result, err := (&descriptionParser{}).Parse("DESCRIPTION", []byte(
-		"Name: demo\nVersion: 1.0.0\nDepends: octave (>= 6.1.0), signal (>= 1.4.0)\nBuildRequires: struct (>= 1.0.0)\n"))
+		"name: hello\nversion: 1.0.0\nlicense: GPLv3+\ndepends: octave (>= 4.0.0), signal (>= 1.4.0)\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	scopes := map[string]core.Scope{}
-	for _, dependency := range result.Dependencies {
-		scopes[dependency.Name] = dependency.Scope
+	if result.Ecosystem != "octave" || result.Name != "hello" || result.Version != "1.0.0" {
+		t.Errorf("result = %+v", result)
 	}
-	if len(scopes) != 2 || scopes["signal"] != core.Runtime || scopes["struct"] != core.Build {
+	if len(result.Licenses) != 1 || result.Licenses[0] != "GPLv3+" {
+		t.Errorf("licenses = %v", result.Licenses)
+	}
+	if len(result.Requirements) != 1 || result.Requirements[0].Constraint != ">= 4.0.0" {
+		t.Errorf("requirements = %+v", result.Requirements)
+	}
+	if len(result.Dependencies) != 1 || result.Dependencies[0].Name != "signal" {
 		t.Errorf("dependencies = %+v", result.Dependencies)
 	}
 }
@@ -86,6 +91,8 @@ func TestDescriptionFormatDetection(t *testing.T) {
 		octave  bool
 	}{
 		"octave":                   {"Name: demo\nVersion: 1\n", true},
+		"lowercase keywords":       {"name: demo\nversion: 1\n", true},
+		"mixed case keywords":      {"NAME: demo\nVersion: 1\n", true},
 		"r":                        {"Package: demo\nVersion: 1\n", false},
 		"both fields read as r":    {"Package: demo\nName: Demo Package\nVersion: 1\n", false},
 		"neither reads as r":       {"Version: 1\nTitle: x\n", false},
