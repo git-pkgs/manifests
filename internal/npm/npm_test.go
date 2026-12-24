@@ -892,6 +892,10 @@ func TestYarnWithGitRepo(t *testing.T) {
 	if res.Dependencies[0].Version != "2.6.12" {
 		t.Errorf("vue version = %q, want %q", res.Dependencies[0].Version, "2.6.12")
 	}
+	want := core.Source{Kind: core.SourceGit, Value: "git+https://github.com/vuejs/vue.git", Ref: "bb253db0b3e17124b6d1fe93fbf2db35470a1347"}
+	if dep := res.Dependencies[0]; dep.Source != want || dep.RegistryURL != "" {
+		t.Errorf("vue source = %+v, registry = %q", dep.Source, dep.RegistryURL)
+	}
 }
 
 func TestBowerJSON(t *testing.T) {

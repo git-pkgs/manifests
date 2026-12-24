@@ -23,6 +23,7 @@ func TestPnpmShrinkwrap(t *testing.T) {
 		scope         core.Scope
 		integrity     string
 		registryURL   string
+		source        core.Source
 	}
 	integrity := func(fill string, n int, prefix, suffix string) string {
 		out := prefix
@@ -34,21 +35,22 @@ func TestPnpmShrinkwrap(t *testing.T) {
 	sha512 := func(fill string) string { return integrity(fill, 86, "sha512-", "==") }
 	sha1 := func(fill string) string { return integrity(fill, 27, "sha1-", "=") }
 	want := []entry{
-		{"@babel/core", "7.17.8", core.Runtime, sha512("A"), ""},
-		{"@babel/helper-compilation-targets", "7.17.7", core.Runtime, sha512("B"), ""},
-		{"acorn-jsx", "5.1.0", core.Runtime, sha512("C"), ""},
-		{"acorn", "6.3.0", core.Runtime, sha1("D"), ""},
-		{"eslint-config-standard-jsx", "6.0.2", core.Development, sha512("E"), ""},
-		{"express", "4.16.4", core.Runtime, sha512("F"), ""},
-		{"accepts", "1.3.5", core.Runtime, sha1("G"), ""},
-		{"fsevents", "1.2.4", core.Runtime, sha512("H"), ""},
+		{"@babel/core", "7.17.8", core.Runtime, sha512("A"), "", core.Source{}},
+		{"@babel/helper-compilation-targets", "7.17.7", core.Runtime, sha512("B"), "", core.Source{}},
+		{"acorn-jsx", "5.1.0", core.Runtime, sha512("C"), "", core.Source{}},
+		{"acorn", "6.3.0", core.Runtime, sha1("D"), "", core.Source{}},
+		{"eslint-config-standard-jsx", "6.0.2", core.Development, sha512("E"), "", core.Source{}},
+		{"express", "4.16.4", core.Runtime, sha512("F"), "", core.Source{}},
+		{"accepts", "1.3.5", core.Runtime, sha1("G"), "", core.Source{}},
+		{"fsevents", "1.2.4", core.Runtime, sha512("H"), "", core.Source{}},
 		// The github.com key after it must not leak its tarball here.
-		{"internal-pkg", "1.0.0", core.Runtime, "", "https://npm.example.com/internal-pkg/-/internal-pkg-1.0.0.tgz"},
-		{"resolve", "1.8.1", core.Runtime, "", "https://codeload.github.com/zkochan/node-resolve/tar.gz/75108bc1d196f0cf770c3c7777f349cc4c3373b2"},
+		{"internal-pkg", "1.0.0", core.Runtime, "", "https://npm.example.com/internal-pkg/-/internal-pkg-1.0.0.tgz", core.Source{}},
+		// A codeload tarball is a download, not a registry.
+		{"resolve", "1.8.1", core.Runtime, "", "", core.Source{Kind: core.SourceURL, Value: "https://codeload.github.com/zkochan/node-resolve/tar.gz/75108bc1d196f0cf770c3c7777f349cc4c3373b2"}},
 	}
 	var got []entry
 	for _, d := range res.Dependencies {
-		got = append(got, entry{d.Name, d.Version, d.Scope, d.Integrity, d.RegistryURL})
+		got = append(got, entry{d.Name, d.Version, d.Scope, d.Integrity, d.RegistryURL, d.Source})
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("dependencies =\n%+v\nwant\n%+v", got, want)
@@ -126,11 +128,16 @@ packages:
 		t.Fatal(err)
 	}
 	// Blocks without name and version and local file: or link: blocks are skipped.
+	codeload := func(name, version string, scope core.Scope, url string) core.Dependency {
+		dep := core.Dependency{Name: name, Version: version, Scope: scope, Source: core.Source{Kind: core.SourceURL, Value: url}}
+		dep.PURL = npmQualifiedPURL(dep, "download_url", url)
+		return dep
+	}
 	want := []core.Dependency{
 		{Name: "left-pad", Version: "1.3.0", Scope: core.Runtime, Integrity: "sha512-left"},
-		{Name: "repo", Version: "1.0.0", Scope: core.Development, RegistryURL: "https://codeload.github.com/user/repo/tar.gz/0123456789abcdef"},
-		{Name: "@scope/peer", Version: "1.0.0", Scope: core.Runtime, RegistryURL: "https://codeload.github.com/user/peer/tar.gz/abc"},
-		{Name: "legacy", Version: "2.0.0", Scope: core.Runtime, RegistryURL: "https://codeload.github.com/user/legacy/tar.gz/abc"},
+		codeload("repo", "1.0.0", core.Development, "https://codeload.github.com/user/repo/tar.gz/0123456789abcdef"),
+		codeload("@scope/peer", "1.0.0", core.Runtime, "https://codeload.github.com/user/peer/tar.gz/abc"),
+		codeload("legacy", "2.0.0", core.Runtime, "https://codeload.github.com/user/legacy/tar.gz/abc"),
 	}
 	if !reflect.DeepEqual(res.Dependencies, want) {
 		t.Errorf("dependencies = %+v", res.Dependencies)
