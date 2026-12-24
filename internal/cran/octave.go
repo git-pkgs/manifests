@@ -16,16 +16,14 @@ func octaveFields(fields map[string]string) map[string]string {
 	return lower
 }
 
-// An Octave package description names the package with Name; an R one uses
-// Package. A file with both fields is read as R, and a file with neither is
-// still read as R, as before. fields must come from octaveFields.
+// An Octave description names the package with Name, an R one with Package;
+// a file with both or neither is read as R.
 func isOctaveDescription(fields map[string]string) bool {
 	_, octave := fields["name"]
 	_, r := fields["package"]
 	return octave && !r
 }
 
-// parseOctaveDescription reads fields as returned by octaveFields.
 func parseOctaveDescription(fields map[string]string) *core.Result {
 	result := &core.Result{
 		Ecosystem: "octave",

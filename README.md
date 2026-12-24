@@ -892,7 +892,7 @@ GNU Octave and R both name their package description `DESCRIPTION`, so
 `Identify` reports `cran` for the filename alone and `Parse` decides from the
 content. A file with a `Name` field and no `Package` field is read as an Octave
 package, with `Ecosystem` `octave`; a file with a `Package` field, or with
-neither, is read as R as before. Octave lowercases keywords before it reads
+neither, is read as R. Octave lowercases keywords before it reads
 them, so `name: demo` is also read as an Octave package. `Depends` entries
 become direct runtime dependencies. `BuildRequires` is not read: it lists
 system libraries for distribution packagers. The `octave`
