@@ -94,7 +94,7 @@ func TestEcosystems(t *testing.T) {
 		seen[e] = true
 	}
 
-	for _, want := range []string{"npm", "gem", "cargo", "golang", "pypi", "maven", "chef", "helm", "vagrant"} {
+	for _, want := range []string{"npm", "gem", "cargo", "golang", "pypi", "maven", "chef", "helm", "vagrant", "octave"} {
 		if !slices.Contains(got, want) {
 			t.Errorf("Ecosystems() missing %q", want)
 		}
@@ -1777,6 +1777,9 @@ func TestRDescriptionIsStillCRAN(t *testing.T) {
 	}
 	if result.Ecosystem != "cran" || result.Name != "ggplot2" {
 		t.Fatalf("got ecosystem %q name %q, want cran ggplot2", result.Ecosystem, result.Name)
+	}
+	if len(result.Dependencies) != 26 {
+		t.Fatalf("got %d dependencies, want the 26 internal/cran/cran_test.go expects", len(result.Dependencies))
 	}
 	for _, dependency := range result.Dependencies {
 		if dependency.PURL == "" {

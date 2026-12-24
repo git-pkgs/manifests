@@ -10,6 +10,7 @@ import (
 
 func init() {
 	core.Register("cran", core.Manifest, &descriptionParser{}, core.ExactMatch("DESCRIPTION"))
+	core.Register("octave", core.Manifest, &descriptionParser{}, core.ExactMatch("DESCRIPTION"))
 	core.Register("cran", core.Lockfile, &renvLockParser{}, core.ExactMatch("renv.lock"))
 }
 
@@ -22,7 +23,7 @@ func (p *descriptionParser) Parse(filename string, content []byte) (*core.Result
 
 	// Parse key-value pairs, handling continuation lines
 	fields := parseDescriptionFields(text)
-	if octave := octaveFields(fields); isOctaveDescription(octave) {
+	if octave := parseOctaveFields(text); isOctaveDescription(octave) {
 		return parseOctaveDescription(octave), nil
 	}
 

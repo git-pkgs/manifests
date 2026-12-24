@@ -6,14 +6,35 @@ import (
 	"github.com/git-pkgs/manifests/internal/core"
 )
 
-// Octave lowercases every keyword before it reads a description, so `name: x`
-// is as valid as `Name: x`; octaveFields does the same for detection and parsing.
-func octaveFields(fields map[string]string) map[string]string {
-	lower := make(map[string]string, len(fields))
-	for key, value := range fields {
-		lower[strings.ToLower(key)] = value
+// parseOctaveFields reads a description line by line as Octave's
+// get_description.m does: a keyword is lowercased and trimmed, so `Name : x`
+// is valid, a line starting with # is a comment, and the first occurrence of a
+// keyword wins, with the continuation lines of a repeat dropped.
+func parseOctaveFields(text string) map[string]string {
+	fields := make(map[string]string)
+	var key string
+	var skip bool
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimRight(line, "\r")
+		switch {
+		case line == "" || line[0] == '#':
+		case line[0] == ' ' || line[0] == '\t':
+			if value := strings.TrimSpace(line); key != "" && !skip && value != "" {
+				fields[key] += " " + value
+			}
+		default:
+			colon := strings.Index(line, ":")
+			if colon <= 0 {
+				continue
+			}
+			key = strings.ToLower(strings.TrimSpace(line[:colon]))
+			_, skip = fields[key]
+			if !skip {
+				fields[key] = strings.TrimSpace(line[colon+1:])
+			}
+		}
 	}
-	return lower
+	return fields
 }
 
 // An Octave description names the package with Name, an R one with Package;

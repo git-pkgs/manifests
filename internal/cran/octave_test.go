@@ -108,3 +108,46 @@ func TestDescriptionFormatDetection(t *testing.T) {
 		}
 	}
 }
+
+func TestOctaveTrimsTheKeyword(t *testing.T) {
+	t.Parallel()
+
+	result, err := (&descriptionParser{}).Parse("DESCRIPTION", []byte("Name : control\nVersion : 1.0.0\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Ecosystem != "octave" || result.Name != "control" || result.Version != "1.0.0" {
+		t.Errorf("result = %q %q %q, want octave control 1.0.0", result.Ecosystem, result.Name, result.Version)
+	}
+}
+
+func TestOctaveSkipsCommentLines(t *testing.T) {
+	t.Parallel()
+
+	result, err := (&descriptionParser{}).Parse("DESCRIPTION", []byte(
+		"Name: demo\nDepends: octave (>= 4.0.0),\n# Note: not a field\n signal (>= 1.4.0)\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Dependencies) != 1 || result.Dependencies[0].Name != "signal" {
+		t.Errorf("dependencies = %+v, want signal from the continuation after the comment", result.Dependencies)
+	}
+	if len(result.Requirements) != 1 || result.Requirements[0].Constraint != ">= 4.0.0" {
+		t.Errorf("requirements = %+v", result.Requirements)
+	}
+}
+
+func TestOctaveKeepsTheFirstOccurrenceOfAKeyword(t *testing.T) {
+	t.Parallel()
+
+	for range 20 {
+		result, err := (&descriptionParser{}).Parse("DESCRIPTION", []byte(
+			"Name: a\nNAME: b\n c\nVersion: 1\nversion: 2\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if result.Name != "a" || result.Version != "1" {
+			t.Fatalf("name %q version %q, want a and 1: the first occurrence wins, repeats and their continuations are dropped", result.Name, result.Version)
+		}
+	}
+}
