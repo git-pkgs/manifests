@@ -836,25 +836,35 @@ registries and are omitted; `DiscoverVendors` reports directory sources.
 
 ```go
 type ParseResult struct {
-    Ecosystem    string       // npm, gem, pypi, golang, cargo, etc.
-    Kind         Kind         // manifest, lockfile, supplement or config
-    Name         string       // the package's own name, when the format declares one
-    Version      string       // the package's own version, when declared
-    Licenses     []string     // raw declared license values
-    LicenseFile  string       // manifest-relative path to a declared license file
-    Requirements []Requirement // declared package constraints
-    Digest       string       // file-level verification value, when present
-    Dependencies []Dependency
-    Declarations []Declaration
-    Replacements []Replacement // Replace or override directives, not applied
-    Registries   []Registry    // Registry redirection configuration, without credentials
-    Sources      []Source      // Ordered manifest-level source declarations
-    Scripts      map[string][]string // Hook or task names with ordered commands or paths
-    Publication  Publication   // Package publication settings
-    Metadata     Metadata      // Descriptive package fields
-    Diagnostics  []Diagnostic  // Location and reason for incomplete extraction
+    Ecosystem        string       // npm, gem, pypi, golang, cargo, etc.
+    Kind             Kind         // manifest, lockfile, supplement or config
+    Name             string       // the package's own name, when the format declares one
+    Version          string       // the package's own version, when declared
+    Licenses         []string     // raw declared license values
+    LicenseFile      string       // manifest-relative path to a declared license file
+    Requirements     []Requirement // declared package constraints
+    Digest           string       // file-level verification value, when present
+    Dependencies     []Dependency
+    Declarations     []Declaration
+    Replacements     []Replacement // Replace or override directives, not applied
+    Registries       []Registry    // Registry redirection configuration, without credentials
+    Sources          []Source      // Ordered manifest-level source declarations
+    Scripts          map[string][]string // Hook or task names with ordered commands or paths
+    Publication      Publication   // Package publication settings
+    Metadata         Metadata      // Descriptive package fields
+    ExtractionStatus ExtractionStatus // Optional completeness of static extraction
+    Diagnostics      []Diagnostic  // Location and reason for incomplete extraction
 }
 ```
+
+For recognized `setup.py` calls, `ExtractionStatus` distinguishes a completely
+read set of supported literal dependency declarations (`complete`, which can
+be empty) from declarations that could not all be resolved (`partial`).
+A missing or unrecognized setup call also reports `partial`. Partial results
+include diagnostics and best-effort matches, which may include strings from
+expressions or alternative branches that never run. Other parsers
+leave the status unspecified. This is static analysis, not a guarantee of
+the dependencies a dynamic build will install.
 
 `Name` and `Version` are populated for manifest formats that declare their own package identity (Cargo.toml `[package]`, package.json `"name"`, go.mod `module`, `.gemspec`, and so on). They are empty for lockfiles and for dependency-only files like Gemfile or requirements.txt.
 

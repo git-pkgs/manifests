@@ -110,6 +110,15 @@ const (
 // Requirement is a declared runtime, toolchain, package manager, or language edition constraint.
 type Requirement = core.Requirement
 
+// ExtractionStatus describes completeness of static dependency extraction.
+type ExtractionStatus = core.ExtractionStatus
+
+const (
+	ExtractionUnspecified = core.ExtractionUnspecified
+	ExtractionComplete    = core.ExtractionComplete
+	ExtractionPartial     = core.ExtractionPartial
+)
+
 // Diagnostic identifies a location and the reason extraction was incomplete.
 type Diagnostic = core.Diagnostic
 
@@ -163,6 +172,8 @@ type ParseResult struct {
 	// Metadata holds descriptive package fields such as the description,
 	// keywords and declared URLs.
 	Metadata Metadata
+	// ExtractionStatus is unspecified for parsers not reporting completeness.
+	ExtractionStatus ExtractionStatus `json:",omitempty"`
 	// Diagnostics reports incomplete extraction.
 	Diagnostics []Diagnostic
 }
@@ -228,23 +239,24 @@ func Parse(filename string, content []byte, opts ...Options) (*ParseResult, erro
 	res.Registries = registries
 
 	return &ParseResult{
-		Ecosystem:    eco,
-		Kind:         kind,
-		Name:         res.Name,
-		Version:      res.Version,
-		Licenses:     res.Licenses,
-		LicenseFile:  res.LicenseFile,
-		Requirements: res.Requirements,
-		Digest:       res.Digest,
-		Dependencies: res.Dependencies,
-		Declarations: res.Declarations,
-		Replacements: res.Replacements,
-		Registries:   res.Registries,
-		Sources:      res.Sources,
-		Scripts:      res.Scripts,
-		Publication:  res.Publication,
-		Metadata:     res.Metadata,
-		Diagnostics:  res.Diagnostics,
+		Ecosystem:        eco,
+		Kind:             kind,
+		Name:             res.Name,
+		Version:          res.Version,
+		Licenses:         res.Licenses,
+		LicenseFile:      res.LicenseFile,
+		Requirements:     res.Requirements,
+		Digest:           res.Digest,
+		Dependencies:     res.Dependencies,
+		Declarations:     res.Declarations,
+		Replacements:     res.Replacements,
+		Registries:       res.Registries,
+		Sources:          res.Sources,
+		Scripts:          res.Scripts,
+		Publication:      res.Publication,
+		Metadata:         res.Metadata,
+		ExtractionStatus: res.ExtractionStatus,
+		Diagnostics:      res.Diagnostics,
 	}, nil
 }
 
