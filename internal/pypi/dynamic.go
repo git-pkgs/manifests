@@ -121,7 +121,8 @@ func readDynamicFile(repo *os.Root, filename, file string, remaining int64) ([]b
 	if file == "" {
 		return nil, "empty filename"
 	}
-	if filepath.IsAbs(file) || filepath.VolumeName(file) != "" {
+	// On Windows, filepath.IsAbs needs a volume name, so it takes "/file" and "\file" for relative.
+	if file[0] == '/' || file[0] == '\\' || filepath.IsAbs(file) || filepath.VolumeName(file) != "" {
 		return nil, "outside repository"
 	}
 	name := filepath.Join(filepath.Dir(filename), file)
