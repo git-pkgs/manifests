@@ -781,6 +781,16 @@ URL. A `path`, `git` or `registry` key becomes the `Source` while a `version`
 key or a version string becomes the `ReplacementVersion`. Values of any other
 type are skipped.
 
+`pom.xml` and published `.pom` files record a
+`<distributionManagement><relocation>` with the POM's own coordinates as
+`Name` and `Version` and the relocation target as `ReplacementName` and
+`ReplacementVersion`, located as `distributionManagement/relocation`. Parts
+the relocation omits keep the POM's own group, artifact and version, as Maven
+does. Its values are interpolated like the rest of the effective POM,
+including `${project.*}`, `${pom.*}` and properties inherited from a parent
+read under `FSRoot`. Unknown properties stay as written. A relocation that
+names no new coordinates is not recorded.
+
 ### Metadata
 
 ```go

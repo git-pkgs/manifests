@@ -2,6 +2,8 @@ package maven
 
 import (
 	"os"
+	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/git-pkgs/manifests/internal/core"
@@ -960,5 +962,83 @@ func TestSbtDotMatcher(t *testing.T) {
 		if got := sbtDotMatcher(tc.filename); got != tc.match {
 			t.Errorf("sbtDotMatcher(%q) = %v, want %v", tc.filename, got, tc.match)
 		}
+	}
+}
+
+func TestPomRelocation(t *testing.T) {
+	relocation := func(fields string) []byte {
+		return []byte(`<project>
+  <groupId>org.old</groupId>
+  <artifactId>lib</artifactId>
+  <version>1.0</version>
+  <properties><new.group>org.new</new.group></properties>
+  <distributionManagement><relocation>` + fields + `</relocation></distributionManagement>
+</project>`)
+	}
+	replacement := func(name, version string) []core.Replacement {
+		return []core.Replacement{{
+			Name:               "org.old:lib",
+			Version:            "1.0",
+			ReplacementName:    name,
+			ReplacementVersion: version,
+			Location:           "distributionManagement/relocation",
+		}}
+	}
+	tests := []struct {
+		name, fields string
+		want         []core.Replacement
+	}{
+		{"property", `<groupId>${new.group}</groupId>`, replacement("org.new:lib", "1.0")},
+		{"pom prefix and bare version", `<groupId>${pom.groupId}.moved</groupId><version>${version}-final</version>`, replacement("org.old.moved:lib", "1.0-final")},
+		{"project artifactId", `<artifactId>${project.artifactId}-core</artifactId>`, replacement("org.old:lib-core", "1.0")},
+		{"unknown property", `<version>${missing}</version>`, replacement("org.old:lib", "${missing}")},
+		{"to itself", `<message>moved nowhere</message>`, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			res, err := (&publishedPOMParser{}).Parse("lib-1.0.pom", relocation(tt.fields))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(res.Replacements, tt.want) {
+				t.Errorf("replacements = %+v, want %+v", res.Replacements, tt.want)
+			}
+		})
+	}
+
+	res, err := (&publishedPOMParser{}).Parse("lib-1.0.pom", []byte(`<project><groupId>g</groupId><artifactId>a</artifactId><version>1</version></project>`))
+	if err != nil || res.Replacements != nil {
+		t.Errorf("no relocation: %+v, %v", res.Replacements, err)
+	}
+}
+
+func TestPomRelocationParentProperty(t *testing.T) {
+	root := t.TempDir()
+	parent := `<project><groupId>org.example</groupId><artifactId>parent</artifactId><version>3</version>
+  <properties><moved.group>org.moved</moved.group></properties></project>`
+	child := []byte(`<project>
+  <parent><groupId>org.example</groupId><artifactId>parent</artifactId><version>3</version></parent>
+  <artifactId>child</artifactId>
+  <distributionManagement><relocation><groupId>${moved.group}</groupId></relocation></distributionManagement>
+</project>`)
+	if err := os.WriteFile(filepath.Join(root, "pom.xml"), []byte(parent), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(root, "child"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	res, err := (&pomXMLParser{}).ParseInRoot(filepath.Join(root, "child", "pom.xml"), child, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []core.Replacement{{
+		Name:               "org.example:child",
+		Version:            "3",
+		ReplacementName:    "org.moved:child",
+		ReplacementVersion: "3",
+		Location:           "distributionManagement/relocation",
+	}}
+	if !reflect.DeepEqual(res.Replacements, want) {
+		t.Errorf("replacements = %+v, want %+v", res.Replacements, want)
 	}
 }
