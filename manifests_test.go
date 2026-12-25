@@ -1741,3 +1741,32 @@ func TestChefLockfilesThroughParse(t *testing.T) {
 		}
 	}
 }
+
+func TestPnpmLockWorkspaceDevDependencyScope(t *testing.T) {
+	t.Parallel()
+
+	result, err := Parse("pnpm-lock.yaml", []byte(`lockfileVersion: "9.0"
+importers:
+  .: {}
+  packages/app:
+    devDependencies:
+      eslint:
+        specifier: ^9
+        version: 9.0.0
+packages:
+  eslint@9.0.0:
+    resolution: {integrity: sha512-abc}
+snapshots:
+  eslint@9.0.0: {}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Dependencies) != 1 {
+		t.Fatalf("got %d dependencies, want 1", len(result.Dependencies))
+	}
+	dep := result.Dependencies[0]
+	if dep.Scope != Development || len(dep.Requests) != 1 || dep.Requests[0].Scope != Development {
+		t.Errorf("eslint scope %q, request %+v, want development for both", dep.Scope, dep.Requests)
+	}
+}
