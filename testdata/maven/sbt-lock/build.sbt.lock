@@ -1,0 +1,61 @@
+{
+  "lockVersion" : 1,
+  "timestamp" : "2026-05-13T10:01:37.567455Z",
+  "configurations" : [
+    "compile",
+    "optional",
+    "provided",
+    "runtime",
+    "test"
+  ],
+  "dependencies" : [
+    {
+      "org" : "javax.servlet",
+      "name" : "javax.servlet-api",
+      "version" : "4.0.1",
+      "artifacts" : [
+        {
+          "name" : "javax.servlet-api.jar",
+          "hash" : "sha1:a27082684a2ff0bf397666c3943496c44541d1ca"
+        }
+      ],
+      "configurations" : [
+        "provided"
+      ]
+    },
+    {
+      "org" : "org.scala-lang",
+      "name" : "scala-library",
+      "version" : "2.13.18",
+      "artifacts" : [
+        {
+          "name" : "scala-library.jar",
+          "hash" : "sha1:eb2086988c25b08705472cc750654570900362e5"
+        }
+      ],
+      "configurations" : [
+        "compile",
+        "runtime",
+        "test"
+      ]
+    },
+    {
+      "org" : "org.scalatest",
+      "name" : "scalatest-core_2.13",
+      "version" : "3.2.19",
+      "artifacts" : [
+        {
+          "name" : "scalatest-core_2.13-tests.jar",
+          "hash" : "sha1:2222222222222222222222222222222222222222"
+        },
+        {
+          "name" : "scalatest-core_2.13.jar",
+          "hash" : "sha1:1111111111111111111111111111111111111111"
+        }
+      ],
+      "configurations" : [
+        "test"
+      ]
+    }
+  ]
+}
