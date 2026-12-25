@@ -499,11 +499,13 @@ convert the value with knowledge of the source format.
 version when the source lists them separately. Flix's `packages.lock`, for
 example, can record both a package's `flix.toml` manifest and its `.fpkg`
 archive with the same algorithm. Each record keeps its file's role, so a
-manifest digest is never mistaken for an archive digest:
+manifest digest is never mistaken for an archive digest. For `uv.lock` the
+records are named after the files, so the digest of a downloaded wheel can be
+looked up by its file name:
 
 ```go
 type ArtifactIntegrity struct {
-    Artifact  string // File role, in the source format's own terms (e.g. "toml", "fpkg")
+    Artifact  string // File role or name, in the source format's own terms (e.g. "toml", "fpkg")
     Algorithm string // Hash algorithm as named by the source (e.g. "sha256"), if any
     Digest    string // Hash value in the source's encoding, without the algorithm
 }
