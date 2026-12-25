@@ -1,0 +1,6 @@
+Both files are copied unmodified from MIT-licensed projects, used as test fixtures.
+
+mainargs.build.mill  com-lihaoyi/mainargs, build.mill at ac3c13dceb45f17e12679b2b51866e5a4e217cf6
+                     Copyright (c) 2014 Li Haoyi
+fansi.build.sc       com-lihaoyi/fansi, build.sc at tag 0.4.0
+                     Copyright (c) 2016 Li Haoyi
