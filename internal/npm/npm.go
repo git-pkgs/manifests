@@ -519,7 +519,12 @@ func (e *packageLockEntry) toDependency(directDependencies map[string]bool) (cor
 		Direct:      direct,
 		DirectKnown: directDependencies != nil,
 	}
-	setNpmLockSource(&dependency, e.Resolved)
+	if e.Link {
+		// A link resolves to a local package path, not a package registry.
+		dependency.Source = core.Source{Kind: core.SourcePath, Value: e.Resolved}
+	} else {
+		setNpmLockSource(&dependency, e.Resolved)
+	}
 	return dependency, true
 }
 
