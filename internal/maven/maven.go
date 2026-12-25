@@ -125,8 +125,9 @@ func relativeLicensePath(value string) string {
 		strings.Contains(value, "://") || strings.HasPrefix(value, "//") {
 		return ""
 	}
-	// On Windows, filepath.IsAbs needs a volume name, so it takes "/file" and "\file" for relative.
-	if value[0] == '/' || value[0] == '\\' {
+	// On Windows, filepath.IsAbs needs a volume name, so it takes "/file" and "\file" for relative,
+	// and a volume-relative "C:file" is not absolute either.
+	if value[0] == '/' || value[0] == '\\' || filepath.VolumeName(value) != "" {
 		return ""
 	}
 	base := strings.ToLower(filepath.Base(value))
