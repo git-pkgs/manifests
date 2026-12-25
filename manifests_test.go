@@ -1764,6 +1764,15 @@ func TestOctaveDescriptionThroughParse(t *testing.T) {
 	}
 }
 
+func TestIdentifyAllDescriptionIsOnlyCRAN(t *testing.T) {
+	t.Parallel()
+
+	got := IdentifyAll("DESCRIPTION")
+	if len(got) != 1 || got[0].Ecosystem != "cran" {
+		t.Errorf("IdentifyAll(DESCRIPTION) = %+v, want only cran", got)
+	}
+}
+
 func TestRDescriptionIsStillCRAN(t *testing.T) {
 	t.Parallel()
 

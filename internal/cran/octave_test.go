@@ -146,8 +146,27 @@ func TestOctaveKeepsTheFirstOccurrenceOfAKeyword(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if result.Name != "a" || result.Version != "1" {
-			t.Fatalf("name %q version %q, want a and 1: the first occurrence wins, repeats and their continuations are dropped", result.Name, result.Version)
+		if result.Name != "a c" || result.Version != "1" {
+			t.Fatalf("name %q version %q, want %q and 1: the first value wins and a repeat's continuation lines are appended to it", result.Name, result.Version, "a c")
 		}
+	}
+}
+
+func TestOctaveLowercasesTheNameAndDepends(t *testing.T) {
+	t.Parallel()
+
+	result, err := (&descriptionParser{}).Parse("DESCRIPTION", []byte(
+		"Name: Control\nVersion: 1\nDepends: Octave (>= 4.0.0), Signal (>= 1.4.0)\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Name != "control" {
+		t.Errorf("name = %q, want control", result.Name)
+	}
+	if len(result.Requirements) != 1 || result.Requirements[0].Constraint != ">= 4.0.0" {
+		t.Errorf("requirements = %+v", result.Requirements)
+	}
+	if len(result.Dependencies) != 1 || result.Dependencies[0].Name != "signal" || result.Dependencies[0].Version != ">= 1.4.0" {
+		t.Errorf("dependencies = %+v, want signal (>= 1.4.0)", result.Dependencies)
 	}
 }

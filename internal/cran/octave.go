@@ -9,17 +9,16 @@ import (
 // parseOctaveFields reads a description line by line as Octave's
 // get_description.m does: a keyword is lowercased and trimmed, so `Name : x`
 // is valid, a line starting with # is a comment, and the first occurrence of a
-// keyword wins, with the continuation lines of a repeat dropped.
+// keyword wins, while the continuation lines of a repeat are appended to it.
 func parseOctaveFields(text string) map[string]string {
 	fields := make(map[string]string)
 	var key string
-	var skip bool
 	for _, line := range strings.Split(text, "\n") {
 		line = strings.TrimRight(line, "\r")
 		switch {
 		case line == "" || line[0] == '#':
 		case line[0] == ' ' || line[0] == '\t':
-			if value := strings.TrimSpace(line); key != "" && !skip && value != "" {
+			if value := strings.TrimSpace(line); key != "" && value != "" {
 				fields[key] += " " + value
 			}
 		default:
@@ -28,8 +27,7 @@ func parseOctaveFields(text string) map[string]string {
 				continue
 			}
 			key = strings.ToLower(strings.TrimSpace(line[:colon]))
-			_, skip = fields[key]
-			if !skip {
+			if _, seen := fields[key]; !seen {
 				fields[key] = strings.TrimSpace(line[colon+1:])
 			}
 		}
@@ -48,13 +46,13 @@ func isOctaveDescription(fields map[string]string) bool {
 func parseOctaveDescription(fields map[string]string) *core.Result {
 	result := &core.Result{
 		Ecosystem: "octave",
-		Name:      fields["name"],
+		Name:      strings.ToLower(fields["name"]),
 		Version:   fields["version"],
 	}
 	if license := strings.TrimSpace(fields["license"]); license != "" {
 		result.Licenses = []string{license}
 	}
-	for _, dep := range parseRPackageList(fields["depends"]) {
+	for _, dep := range parseRPackageList(strings.ToLower(fields["depends"])) {
 		if strings.EqualFold(dep.Name, "octave") {
 			result.Requirements = append(result.Requirements, core.Requirement{
 				Kind:       core.RequirementRuntime,
