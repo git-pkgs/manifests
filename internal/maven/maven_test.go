@@ -90,6 +90,28 @@ func TestPomLicenseFileRejectsUnresolvedProperty(t *testing.T) {
 	}
 }
 
+func TestRelativeLicensePath(t *testing.T) {
+	for _, tc := range []struct {
+		value string
+		want  string
+	}{
+		{"LICENSE", "LICENSE"},
+		{"docs/LICENSE.txt", "docs/LICENSE.txt"},
+		{" NOTICE ", "NOTICE"},
+		{"/LICENSE", ""},
+		{`\LICENSE`, ""},
+		{"//host/LICENSE", ""},
+		{"https://example.org/LICENSE", ""},
+		{"${project.url}/LICENSE", ""},
+		{"README.md", ""},
+		{"", ""},
+	} {
+		if got := relativeLicensePath(tc.value); got != tc.want {
+			t.Errorf("relativeLicensePath(%q) = %q, want %q", tc.value, got, tc.want)
+		}
+	}
+}
+
 func TestBuildGradle(t *testing.T) {
 	content, err := os.ReadFile("../../testdata/maven/build.gradle")
 	if err != nil {
