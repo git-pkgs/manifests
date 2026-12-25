@@ -27,6 +27,7 @@ func TestParseAllEcosystems(t *testing.T) {
 		{"golang go.mod", "testdata/golang/go.mod", "golang", Manifest},
 		{"golang go.sum", "testdata/golang/go.sum", "golang", Supplement},
 		{"pypi requirements.txt", "testdata/pypi/requirements.txt", "pypi", Manifest},
+		{"pypi PKG-INFO", "testdata/pypi/core-metadata/legacy-0.9.0/PKG-INFO", "pypi", Manifest},
 		{"maven pom.xml", "testdata/maven/pom.xml", "maven", Manifest},
 		{"nuget central packages", "testdata/nuget/Directory.Packages.props", "nuget", Manifest},
 		{"apm apm.yml", "testdata/apm/apm.yml", "apm", Manifest},
@@ -724,6 +725,10 @@ func TestIdentifyFiles(t *testing.T) {
 		{"Pipfile.lock", "pypi", Lockfile, true},
 		{"pyproject.toml", "pypi", Manifest, true},
 		{"poetry.lock", "pypi", Lockfile, true},
+		{"example-1.0.0.dist-info/METADATA", "pypi", Manifest, true},
+		{"PKG-INFO", "pypi", Manifest, true},
+		{"example-1.0.0/PKG-INFO", "pypi", Manifest, true},
+		{"METADATA", "", "", false},
 
 		// clojars
 		{"project.clj", "clojars", Manifest, true},

@@ -1,0 +1,38 @@
+Metadata-Version: 2.4
+Name: example-currency
+Version: 1.0.0
+Summary: Currency conversion
+ for Python — 汇率转换
+Home-page: https://example.test/currency
+Project-URL: Documentation, https://docs.example.test/currency
+Project-URL: Source, https://github.com/example/currency
+Project-URL: Bug Tracker, https://github.com/example/currency/issues
+Project-URL: Changelog, https://example.test/currency/changelog
+Keywords: currency, conversion, exchange rate, 汇率
+License-Expression: MIT
+License-File: LICENSE
+Classifier: License :: OSI Approved :: MIT License
+Classifier: Programming Language :: Python :: 3
+Requires-Python: >=3.10
+Description-Content-Type: text/markdown; charset=UTF-8
+Provides-Extra: socks
+Provides-Extra: test
+Provides-Extra: dev
+Provides-Extra: windows
+Requires-Dist: requests>=2.31
+Requires-Dist: urllib3[secure, socks] (>=2.0); python_version < '3.12'
+Requires-Dist: charset-normalizer>=3.0;
+  sys_platform != 'win32'
+Requires-Dist: numpy>=1.26; python_version >= '3.12'
+Requires-Dist: numpy>=1.21,<1.26; python_version < '3.12'
+Requires-Dist: pytest[testing]>=8; extra == "test"
+Requires-Dist: ruff>=0.4; extra == "dev"
+Requires-Dist: PySocks>=1.7; extra == 'socks'
+Requires-Dist: pywin32>=300; sys_platform == "win32" and extra == "windows"
+Requires-Dist: helper @ https://example.test/helper-1.0.whl ; python_version >= '3.10'
+
+# Example Currency
+
+Converts between currencies (¥, €, $).
+
+    convert(100, "USD", "EUR")
