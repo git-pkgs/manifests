@@ -1,15 +1,13 @@
 module github.com/git-pkgs/manifests
 
-go 1.27
-
-toolchain go1.27.3
+go 1.27.5
 
 require (
 	github.com/BurntSushi/toml v1.6.0
-	github.com/bazel-contrib/buildtools/v10 v10.2.0
+	github.com/bazel-contrib/buildtools/v10 v10.3.0
 	github.com/bmatcuk/doublestar/v4 v4.10.7
-	github.com/git-pkgs/pom v0.1.9
-	github.com/git-pkgs/purl v0.3.0
+	github.com/git-pkgs/pom v0.1.11
+	github.com/git-pkgs/purl v0.3.1
 	go.yaml.in/yaml/v3 v3.0.6
 )
 

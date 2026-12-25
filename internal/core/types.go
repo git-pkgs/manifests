@@ -235,6 +235,16 @@ type Requirement struct {
 	Constraint string
 }
 
+// ExtractionStatus describes whether a parser could extract its recognized
+// dependency declarations. It does not describe evaluated build-time behavior.
+type ExtractionStatus string
+
+const (
+	ExtractionUnspecified ExtractionStatus = ""
+	ExtractionComplete    ExtractionStatus = "complete"
+	ExtractionPartial     ExtractionStatus = "partial"
+)
+
 // Diagnostic describes a problem encountered during partial extraction.
 type Diagnostic struct {
 	Location string
@@ -279,6 +289,8 @@ type Result struct {
 	Publication Publication
 	// Metadata holds descriptive package fields.
 	Metadata Metadata
+	// ExtractionStatus is unspecified for parsers not reporting completeness.
+	ExtractionStatus ExtractionStatus `json:",omitempty"`
 	// Diagnostics reports incomplete extraction.
 	Diagnostics []Diagnostic
 }

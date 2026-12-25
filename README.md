@@ -332,9 +332,11 @@ replacement can install a different source than the declared repository.
 | Package.resolved | | | | |
 | apm.lock.yaml, apm.lock | | ✓ | ✓ | ✓ |
 
-**pnpm shrinkwrap.yaml:** pnpm 1 and 2 wrote their lockfile as `shrinkwrap.yaml` (`shrinkwrapVersion: 3`), which is unrelated to npm's `npm-shrinkwrap.json`. It is read by the `pnpm-lock.yaml` parser. Its package keys can carry peer dependencies as an extra path segment, as in `/acorn-jsx/5.1.0/acorn@6.3.0`, which is dropped from `Version` like the `_peer` suffix of `pnpm-lock.yaml` v5 keys and the `(peer)` suffix of later ones. A git-hosted key such as `github.com/user/repo/<sha>`, in either file, is reported from its `name` and `version` fields with its tarball as the `RegistryURL`, including when the key carries a peer suffix. Local `file:` and `link:` keys are skipped.
+**pnpm shrinkwrap.yaml:** pnpm 1 and 2 wrote their lockfile as `shrinkwrap.yaml` (`shrinkwrapVersion: 3`), which is unrelated to npm's `npm-shrinkwrap.json`. It is read by the `pnpm-lock.yaml` parser. Its package keys can carry peer dependencies as an extra path segment, as in `/acorn-jsx/5.1.0/acorn@6.3.0`, which is dropped from `Version` like the `_peer` suffix of `pnpm-lock.yaml` v5 keys and the `(peer)` suffix of later ones. A git-hosted key such as `github.com/user/repo/<sha>`, in either file, is reported from its `name` and `version` fields, including when the key carries a peer suffix. Its codeload tarball is a `url` `Source` with a `download_url` qualifier, as below. Local packages are skipped, keyed as `file:` and `link:` in pnpm 5 or as `name@file:` and `name@link:` in pnpm 6 and later.
 
 **package-lock.json Git dependencies:** a package installed from Git in `package-lock.json`, `npm-shrinkwrap.json` or `npm-ls.json` is returned with a `git` or `github` `Source`, the repository in `Value`, the resolved commit in `Ref`, and an empty `RegistryURL`. Its PURL has the repository and commit in a `vcs_url` qualifier, as in `pkg:npm/a@1.2.3?vcs_url=git%2Bssh:%2F%2Fgit%40github.com%2Fowner%2Fa.git%40<sha>`, so it differs from the PURL of the registry package with the same name and version. In `lockfileVersion: 1` the lockfile's `version` field stores the commit for a Git entry, so its `Version` is empty. A tarball URL entry in the same lockfile version also has an empty `Version`, with a `url` `Source` and the URL in a `download_url` qualifier. For a package from another registry, the `repository_url` qualifier is the registry the tarball was served from: `https://npm.example.com` for `https://npm.example.com/a/-/a-1.0.0.tgz`, `https://npm.pkg.github.com` for a GitHub Packages URL such as `https://npm.pkg.github.com/download/@owner/a/1.0.0/<sha>`, and `https://npm.jsr.io` for a JSR URL such as `https://npm.jsr.io/~/11/@jsr/std__path/1.0.8.tgz`. Any other `http` or `https` `resolved` URL is a tarball URL entry, with a `url` `Source`, a `download_url` qualifier and an empty `RegistryURL`. Userinfo is removed from `http` and `https` URLs, including `git+https` ones, while a `git+ssh` URL such as `git+ssh://git@github.com/owner/a.git` is returned with `git@`.
+
+**yarn.lock and pnpm-lock.yaml sources:** `yarn.lock` and `pnpm-lock.yaml` entries follow the same rules. In a yarn v1 `resolved` URL the `#` suffix of a tarball is its sha1 checksum and is dropped, while for a Git repository it is the commit. Yarn v1 writes a Git repository over `https` without `git+`, as in `https://github.com/owner/a.git#<sha>`, so there an `http` or `https` URL ending in `.git` is reported as `git+https://github.com/owner/a.git`. A pnpm `resolution` with `commit` and `repo` and a Yarn 2+ `#commit=` resolution are always Git, so any `http` or `https` repository gets `git+`, including a bare project path such as `https://git.example.com/group/proj`. Yarn 2 and later read the `resolution` field: `name@<repository>#commit=<sha>` is a Git entry and `name@https://...` is a tarball, while `npm:`, `workspace:` and `patch:` locators keep an empty `RegistryURL`. pnpm Git entries come from a `resolution` with `commit` and `repo`, inline or as a block. pnpm's scp-style `git@github.com:owner/a.git` and an `ssh://git@github.com/owner/a.git` URL in either lockfile are reported as `git+ssh://git@github.com/owner/a.git`. A pnpm entry keyed by a Git or tarball URL, such as `a@git+ssh://git@github.com/owner/a.git#<sha>`, takes `Version` from its `version` field, which pnpm writes only when the package sets one. Without it `Version` is empty, like a `lockfileVersion: 1` Git entry in `package-lock.json`. Any other key keeps its own version. Tarballs from `registry.yarnpkg.com` keep it as their `repository_url`, since only `registry.npmjs.org` is the default npm registry for PURLs.
 
 **Yarn Plug'n'Play:** `.pnp.cjs` (Yarn 3 and later), `.pnp.js` (Yarn 2) and `.pnp.data.json` (written when `pnpEnableInlining` is false) are read from their `packageRegistryData`. Each package is reported once, with `virtual:` peer dependency instances merged into the package they wrap and a `patch:` package reported at the version it patches. Packages a workspace depends on are `Direct`. Git packages carry a `git` `Source` with the commit as `Ref` and tarball URLs a `url` `Source`, both without a `Version`, since the file does not record one. Workspaces and local `link:`, `portal:`, `file:` and `exec:` packages are skipped. The file records no scope or integrity.
 
@@ -781,6 +783,16 @@ URL. A `path`, `git` or `registry` key becomes the `Source` while a `version`
 key or a version string becomes the `ReplacementVersion`. Values of any other
 type are skipped.
 
+`pom.xml` and published `.pom` files record a
+`<distributionManagement><relocation>` with the POM's own coordinates as
+`Name` and `Version` and the relocation target as `ReplacementName` and
+`ReplacementVersion`, located as `distributionManagement/relocation`. Parts
+the relocation omits keep the POM's own group, artifact and version, as Maven
+does. Its values are interpolated like the rest of the effective POM,
+including `${project.*}`, `${pom.*}` and properties inherited from a parent
+read under `FSRoot`. Unknown properties stay as written. A relocation that
+names no new coordinates is not recorded.
+
 ### Metadata
 
 ```go
@@ -836,25 +848,35 @@ registries and are omitted; `DiscoverVendors` reports directory sources.
 
 ```go
 type ParseResult struct {
-    Ecosystem    string       // npm, gem, pypi, golang, cargo, etc.
-    Kind         Kind         // manifest, lockfile, supplement or config
-    Name         string       // the package's own name, when the format declares one
-    Version      string       // the package's own version, when declared
-    Licenses     []string     // raw declared license values
-    LicenseFile  string       // manifest-relative path to a declared license file
-    Requirements []Requirement // declared package constraints
-    Digest       string       // file-level verification value, when present
-    Dependencies []Dependency
-    Declarations []Declaration
-    Replacements []Replacement // Replace or override directives, not applied
-    Registries   []Registry    // Registry redirection configuration, without credentials
-    Sources      []Source      // Ordered manifest-level source declarations
-    Scripts      map[string][]string // Hook or task names with ordered commands or paths
-    Publication  Publication   // Package publication settings
-    Metadata     Metadata      // Descriptive package fields
-    Diagnostics  []Diagnostic  // Location and reason for incomplete extraction
+    Ecosystem        string       // npm, gem, pypi, golang, cargo, etc.
+    Kind             Kind         // manifest, lockfile, supplement or config
+    Name             string       // the package's own name, when the format declares one
+    Version          string       // the package's own version, when declared
+    Licenses         []string     // raw declared license values
+    LicenseFile      string       // manifest-relative path to a declared license file
+    Requirements     []Requirement // declared package constraints
+    Digest           string       // file-level verification value, when present
+    Dependencies     []Dependency
+    Declarations     []Declaration
+    Replacements     []Replacement // Replace or override directives, not applied
+    Registries       []Registry    // Registry redirection configuration, without credentials
+    Sources          []Source      // Ordered manifest-level source declarations
+    Scripts          map[string][]string // Hook or task names with ordered commands or paths
+    Publication      Publication   // Package publication settings
+    Metadata         Metadata      // Descriptive package fields
+    ExtractionStatus ExtractionStatus // Optional completeness of static extraction
+    Diagnostics      []Diagnostic  // Location and reason for incomplete extraction
 }
 ```
+
+For recognized `setup.py` calls, `ExtractionStatus` distinguishes a completely
+read set of supported literal dependency declarations (`complete`, which can
+be empty) from declarations that could not all be resolved (`partial`).
+A missing or unrecognized setup call also reports `partial`. Partial results
+include diagnostics and best-effort matches, which may include strings from
+expressions or alternative branches that never run. Other parsers
+leave the status unspecified. This is static analysis, not a guarantee of
+the dependencies a dynamic build will install.
 
 `Name` and `Version` are populated for manifest formats that declare their own package identity (Cargo.toml `[package]`, package.json `"name"`, go.mod `module`, `.gemspec`, and so on). They are empty for lockfiles and for dependency-only files like Gemfile or requirements.txt.
 

@@ -35,14 +35,50 @@ func (s *yarnParseState) collectDep(deps []core.Dependency, seen map[string]bool
 		return deps
 	}
 	seen[s.name] = true
-	return append(deps, core.Dependency{
-		Name:        s.name,
-		Version:     s.version,
-		Scope:       core.Runtime,
-		Direct:      false,
-		Integrity:   s.integrity,
-		RegistryURL: s.resolved,
-	})
+	dep := core.Dependency{
+		Name:      s.name,
+		Version:   s.version,
+		Scope:     core.Runtime,
+		Direct:    false,
+		Integrity: s.integrity,
+	}
+	if s.resolved != "" {
+		setNpmLockSource(&dep, s.resolved)
+	}
+	return append(deps, dep)
+}
+
+// yarnResolved reads a v1 resolved URL: a Git repository with its commit
+// after #, or a tarball whose #fragment is a sha1 checksum to drop.
+func yarnResolved(resolved string) string {
+	location, fragment, _ := strings.Cut(resolved, "#")
+	if fragment != "" {
+		if repo, ok := npmLockGitRepo(location); ok {
+			return repo + "#" + fragment
+		}
+	}
+	return location
+}
+
+// yarnBerryResolved reads a v4 resolution such as name@https://host/repo.git#commit=sha
+// or name@https://host/name/-/name-1.0.0.tgz. Registry and other locators return "".
+func yarnBerryResolved(resolution string) string {
+	locator := resolution
+	if at := strings.IndexByte(resolution[min(1, len(resolution)):], '@'); at >= 0 {
+		locator = resolution[at+2:]
+	}
+	location, fragment, _ := strings.Cut(locator, "#")
+	for _, param := range strings.Split(fragment, "&") {
+		if commit, ok := strings.CutPrefix(param, "commit="); ok && commit != "" {
+			if repo, ok := npmLockCommitRepo(location); ok {
+				return repo + "#" + commit
+			}
+		}
+	}
+	if fragment == "" && (strings.HasPrefix(location, "https://") || strings.HasPrefix(location, "http://")) {
+		return location
+	}
+	return ""
 }
 
 func (p *yarnLockParser) Parse(filename string, content []byte) (*core.Result, error) {
@@ -103,15 +139,12 @@ func parseYarnDetailLine(trimmed string, isV4 bool, state *yarnParseState) {
 	}
 
 	if strings.HasPrefix(trimmed, "resolved ") {
-		state.resolved = extractYarnValue(trimmed[9:])
+		state.resolved = yarnResolved(extractYarnValue(trimmed[9:]))
 		return
 	}
 
 	if isV4 && strings.HasPrefix(trimmed, "resolution:") {
-		res := extractYarnValue(trimmed[11:])
-		if strings.HasPrefix(res, "http") {
-			state.resolved = res
-		}
+		state.resolved = yarnBerryResolved(extractYarnValue(trimmed[11:]))
 		return
 	}
 

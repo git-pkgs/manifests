@@ -539,6 +539,39 @@ func npmLockGitSource(locator string) (core.Source, bool) {
 	return core.Source{}, false
 }
 
+// npmLockGitRepo returns a lockfile's Git repository URL in the form package-lock.json writes.
+func npmLockGitRepo(location string) (string, bool) {
+	// scp-style user@host:path, as pnpm writes repo.
+	if user, rest, ok := strings.Cut(location, "@"); ok && user != "" && !strings.Contains(user, "/") && !strings.Contains(location, "://") {
+		if host, path, ok := strings.Cut(rest, ":"); ok && host != "" && path != "" && !strings.Contains(host, "/") {
+			return "git+ssh://" + user + "@" + host + "/" + strings.TrimPrefix(path, "/"), true
+		}
+	}
+	switch {
+	case strings.HasPrefix(location, "git+"), strings.HasPrefix(location, "git://"):
+		return location, true
+	case strings.HasPrefix(location, "ssh://"):
+		return "git+" + location, true
+	// An http(s) URL ending in .git is a repository, not a download.
+	case (strings.HasPrefix(location, "https://") || strings.HasPrefix(location, "http://")) &&
+		strings.HasSuffix(location, ".git"):
+		return "git+" + location, true
+	}
+	return "", false
+}
+
+// npmLockCommitRepo reads a repository the lockfile already marks as Git with a
+// commit, where an http(s) URL needs no .git suffix, as for https://git.example.com/group/proj.
+func npmLockCommitRepo(location string) (string, bool) {
+	if repo, ok := npmLockGitRepo(location); ok {
+		return repo, true
+	}
+	if strings.HasPrefix(location, "https://") || strings.HasPrefix(location, "http://") {
+		return "git+" + location, true
+	}
+	return "", false
+}
+
 // setNpmLockSource records where a lockfile entry was resolved from: a Git
 // repository or a tarball URL as its Source, a registry as its RegistryURL.
 func setNpmLockSource(dep *core.Dependency, resolved string) {
