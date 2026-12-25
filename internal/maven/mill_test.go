@@ -194,6 +194,71 @@ def ivyDeps = Agg(ivy"a:braced:${cats}", ivy"a:plain:$cats", ivy"a:twice:${twice
 			`def ivyDeps = Agg(ivy"a:lib:1", ivy"a:lib:1")`,
 			[]millDep{{"a:lib", "1", core.Runtime}},
 		},
+		"depManagement pins are not dependencies": {
+			`
+object bar extends JavaModule {
+  def depManagement = Seq(mvn"io.grpc:grpc-protobuf:1.67.1", mvn"com.google.protobuf:protobuf-java:4.28.3")
+  def mvnDeps = Seq(mvn"io.grpc:grpc-protobuf")
+}`,
+			[]millDep{{"io.grpc:grpc-protobuf", "", core.Runtime}},
+		},
+		"the previous release for MiMa is not a dependency": {
+			`
+def ivyDeps = Agg(ivy"com.lihaoyi::fansi:0.4.0")
+def mimaPreviousArtifacts = Agg(ivy"com.lihaoyi::fansi:0.3.0")`,
+			[]millDep{{"com.lihaoyi:fansi", "0.4.0", core.Runtime}},
+		},
+		"a val inside a bom def keeps the def": {
+			`
+def bomMvnDeps = Task {
+  val v = "1"
+  Seq(mvn"a:bom:1")
+}`,
+			nil,
+		},
+		"a val inside compile and plugin defs keeps their scope": {
+			`
+def compileMvnDeps = Task {
+  val v = "1"
+  Seq(mvn"a:opt:1")
+}
+def scalacPluginMvnDeps = Task {
+  def v = "1"
+  Seq(mvn"a:plug:1")
+}`,
+			[]millDep{
+				{"a:opt", "1", core.Optional},
+				{"a:plug", "1", core.Build},
+			},
+		},
+		"a def ends with the object that holds it": {
+			`
+object app extends ScalaModule {
+  def bomMvnDeps = Seq(mvn"a:bom:1")
+}
+object other extends ScalaModule {
+  println(mvn"a:loose:1")
+}`,
+			[]millDep{{"a:loose", "1", core.Runtime}},
+		},
+		"a def ends with its own braces": {
+			`
+def bomMvnDeps = Task { Seq(mvn"a:bom:1") }
+println(mvn"a:loose:1")`,
+			[]millDep{{"a:loose", "1", core.Runtime}},
+		},
+		"a def ends where the next object starts": {
+			`
+def bomMvnDeps = Seq(mvn"a:bom:1")
+object other extends ScalaModule {
+  println(mvn"a:loose:1")
+}`,
+			[]millDep{{"a:loose", "1", core.Runtime}},
+		},
+		"only the exact bom def names are filtered": {
+			`def kabomDeps = Seq(mvn"a:kabom:1")`,
+			[]millDep{{"a:kabom", "1", core.Runtime}},
+		},
 		"no dependencies": {
 			`object x extends ScalaModule { def scalaVersion = "3.3.1" }`,
 			nil,

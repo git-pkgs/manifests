@@ -61,13 +61,20 @@ func (p *millParser) Parse(filename string, content []byte) (*core.Result, error
 	return &core.Result{Dependencies: deps}, nil
 }
 
-// millScope maps the def a literal sits in to a scope: compile-only deps are
-// optional, compiler plugins are build deps and anything in a test module is a
-// test dep. BOM entries are not dependencies, so they are dropped.
+// millIgnoredDefs hold version pins, BOM entries or the project's own earlier
+// releases, not dependencies.
+var millIgnoredDefs = map[string]bool{
+	"bomMvnDeps":            true,
+	"bomIvyDeps":            true,
+	"depManagement":         true,
+	"mimaPreviousArtifacts": true,
+}
+
+// millScope maps the def a literal sits in to a scope, and reports false for defs that hold no dependencies.
 func millScope(def string, test bool) (core.Scope, bool) {
 	lower := strings.ToLower(def)
 	switch {
-	case strings.Contains(lower, "bom"):
+	case millIgnoredDefs[def]:
 		return "", false
 	case strings.Contains(lower, "plugin"):
 		return core.Build, true
@@ -101,10 +108,7 @@ func resolveMillVars(spec string, vals map[string][]string) string {
 	})
 }
 
-// scanMill walks a Mill build file once. It skips comments and strings, so
-// braces or ivy"..." inside them do not count, and returns each dependency
-// literal with the def and test module it sits in, plus the plain string vals
-// that can fill in a $version.
+// scanMill returns the dependency literals of a Mill build file and its plain string vals.
 func scanMill(text string) ([]millLiteral, map[string][]string) {
 	var literals []millLiteral
 	vals := make(map[string][]string)
@@ -113,6 +117,8 @@ func scanMill(text string) ([]millLiteral, map[string][]string) {
 	capturing := false // between object, class or trait and its opening brace
 	parens := 0
 	def := ""
+	defDepth := 0      // brace depth the current def was declared at
+	defOpened := false // a brace has opened inside the current def
 
 	inTest := func() bool { return len(testStack) > 0 && testStack[len(testStack)-1] }
 
@@ -147,13 +153,21 @@ func scanMill(text string) ([]millLiteral, map[string][]string) {
 			case word == "object" || word == "class" || word == "trait":
 				capturing, parens = true, 0
 				header.Reset()
+				if len(testStack) <= defDepth {
+					def = ""
+				}
 			case (word == "def" || word == "val" || word == "var") && (!capturing || parens == 0):
 				capturing = false
-				def = ""
-				if word == "def" {
-					def = millNextIdent(text, j)
-				} else if name, value, ok := millStringVal(text, j); ok {
-					vals[name] = append(vals[name], value)
+				if def == "" || len(testStack) <= defDepth {
+					def = ""
+					if word == "def" {
+						def, defDepth, defOpened = millNextIdent(text, j), len(testStack), false
+					}
+				}
+				if word != "def" {
+					if name, value, ok := millStringVal(text, j); ok {
+						vals[name] = append(vals[name], value)
+					}
 				}
 			case capturing:
 				header.WriteString(word)
@@ -167,10 +181,16 @@ func scanMill(text string) ([]millLiteral, map[string][]string) {
 				capturing = false
 			}
 			testStack = append(testStack, test)
+			if def != "" && len(testStack) > defDepth {
+				defOpened = true
+			}
 			i++
 		case c == '}':
 			if len(testStack) > 0 {
 				testStack = testStack[:len(testStack)-1]
+			}
+			if def != "" && (len(testStack) < defDepth || defOpened && len(testStack) == defDepth) {
+				def, defOpened = "", false
 			}
 			i++
 		case c == '(' && capturing:
