@@ -1741,3 +1741,22 @@ func TestChefLockfilesThroughParse(t *testing.T) {
 		}
 	}
 }
+
+func TestMillBuildFileThroughParse(t *testing.T) {
+	t.Parallel()
+
+	for _, filename := range []string{"build.mill", "services/api/build.sc"} {
+		result, err := Parse(filename, []byte(`def mvnDeps = Seq(mvn"org.typelevel::cats-core:2.12.0")`))
+		if err != nil {
+			t.Fatalf("%s: %v", filename, err)
+		}
+		if result.Ecosystem != "maven" || result.Kind != Manifest || len(result.Dependencies) != 1 {
+			t.Fatalf("%s: got %q %q with %d dependencies, want a maven manifest with 1", filename, result.Ecosystem, result.Kind, len(result.Dependencies))
+		}
+		dep := result.Dependencies[0]
+		// A manifest names a version constraint, so its PURL has no version.
+		if dep.PURL != "pkg:maven/org.typelevel/cats-core" || dep.Version != "2.12.0" || dep.Scope != Runtime {
+			t.Errorf("%s: got PURL %q version %q scope %q", filename, dep.PURL, dep.Version, dep.Scope)
+		}
+	}
+}

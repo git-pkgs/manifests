@@ -1,0 +1,217 @@
+package maven
+
+import (
+	"os"
+	"reflect"
+	"sort"
+	"testing"
+
+	"github.com/git-pkgs/manifests/internal/core"
+)
+
+type millDep struct {
+	name    string
+	version string
+	scope   core.Scope
+}
+
+func parseMill(t *testing.T, filename, content string) []millDep {
+	t.Helper()
+	result, err := (&millParser{}).Parse(filename, []byte(content))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []millDep
+	for _, dep := range result.Dependencies {
+		if !dep.Direct || !dep.DirectKnown {
+			t.Errorf("%s is not marked as a known direct dependency", dep.Name)
+		}
+		got = append(got, millDep{dep.Name, dep.Version, dep.Scope})
+	}
+	sort.Slice(got, func(i, j int) bool {
+		a, b := got[i], got[j]
+		if a.name != b.name {
+			return a.name < b.name
+		}
+		if a.scope != b.scope {
+			return a.scope < b.scope
+		}
+		return a.version < b.version
+	})
+	return got
+}
+
+func TestMillRealBuildMill(t *testing.T) {
+	// build.mill of com-lihaoyi/mainargs, see testdata/maven/mill/SOURCES.txt.
+	content, err := os.ReadFile("../../testdata/maven/mill/mainargs.build.mill")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []millDep{
+		// scalacPluginMvnDeps, and compileMvnDeps for the same artifact
+		{"com.lihaoyi:acyclic", "0.3.18", core.Build},
+		{"com.lihaoyi:acyclic", "0.3.18", core.Optional},
+		// object example.custom, then object test extends ScalaTests with CommonTestModule
+		{"com.lihaoyi:os-lib", "0.10.3", core.Runtime},
+		{"com.lihaoyi:os-lib", "0.10.3", core.Test},
+		{"com.lihaoyi:utest", "0.8.3", core.Test},
+		{"org.scala-lang.modules:scala-collection-compat", "2.12.0", core.Runtime},
+		// $crossScalaVersion is not a string val, so there is no version
+		{"org.scala-lang:scala-reflect", "", core.Optional},
+	}
+	if got := parseMill(t, "build.mill", string(content)); !reflect.DeepEqual(got, want) {
+		t.Errorf("dependencies =\n%v\nwant\n%v", got, want)
+	}
+}
+
+func TestMillRealBuildSc(t *testing.T) {
+	// build.sc of com-lihaoyi/fansi 0.4.0 uses ivy"..." and an import $ivy plugin.
+	content, err := os.ReadFile("../../testdata/maven/mill/fansi.build.sc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []millDep{
+		{"com.lihaoyi:sourcecode", "0.3.0", core.Runtime},
+		{"com.lihaoyi:utest", "0.8.0", core.Test},
+	}
+	if got := parseMill(t, "build.sc", string(content)); !reflect.DeepEqual(got, want) {
+		t.Errorf("dependencies =\n%v\nwant\n%v", got, want)
+	}
+}
+
+func TestMillDependencies(t *testing.T) {
+	for name, tc := range map[string]struct {
+		content string
+		want    []millDep
+	}{
+		"ivy and mvn literals": {
+			`def ivyDeps = Agg(ivy"org.typelevel::cats-core:2.12.0", mvn"com.google.guava:guava:33.2.1-jre")`,
+			[]millDep{
+				{"com.google.guava:guava", "33.2.1-jre", core.Runtime},
+				{"org.typelevel:cats-core", "2.12.0", core.Runtime},
+			},
+		},
+		"cross and platform separators": {
+			`def mvnDeps = Seq(mvn"a:::full:1", mvn"b::name::2", mvn"c::name:3")`,
+			[]millDep{
+				{"a:full", "1", core.Runtime},
+				{"b:name", "2", core.Runtime},
+				{"c:name", "3", core.Runtime},
+			},
+		},
+		"attributes after the version": {
+			`def ivyDeps = Agg(ivy"org:lib:1.0;classifier=tests;exclude=a:b")`,
+			[]millDep{{"org:lib", "1.0", core.Runtime}},
+		},
+		"no version": {
+			`def mvnDeps = Seq(mvn"org:managed")`,
+			[]millDep{{"org:managed", "", core.Runtime}},
+		},
+		"scopes from the enclosing def": {
+			`
+def ivyDeps = Agg(ivy"a:run:1")
+def compileIvyDeps = Agg(ivy"a:compile:1")
+def runIvyDeps = Agg(ivy"a:runtime:1")
+def scalacPluginIvyDeps = Agg(ivy"a:plugin:1")
+def bomIvyDeps = Agg(ivy"a:bom:1")`,
+			[]millDep{
+				{"a:compile", "1", core.Optional},
+				{"a:plugin", "1", core.Build},
+				{"a:run", "1", core.Runtime},
+				{"a:runtime", "1", core.Runtime},
+			},
+		},
+		"test modules": {
+			`
+object app extends ScalaModule {
+  def ivyDeps = Agg(ivy"a:app:1")
+  object test extends ScalaTests {
+    def ivyDeps = Agg(ivy"a:unit:1")
+  }
+  object it extends Module with TestModule.Junit4 {
+    def ivyDeps = Agg(ivy"a:it:1")
+  }
+  class Spec(val x: Int) extends JavaTests {
+    def ivyDeps = Agg(ivy"a:spec:1")
+  }
+}
+trait SharedTestModule extends ScalaModule {
+  def ivyDeps = Agg(ivy"a:shared:1")
+}
+def ivyDeps = Agg(ivy"a:after:1")`,
+			[]millDep{
+				{"a:after", "1", core.Runtime},
+				{"a:app", "1", core.Runtime},
+				{"a:it", "1", core.Test},
+				{"a:shared", "1", core.Test},
+				{"a:spec", "1", core.Test},
+				{"a:unit", "1", core.Test},
+			},
+		},
+		"comments": {
+			"// def ivyDeps = Agg(ivy\"a:line:1\")\n/* ivy\"a:block:1\" */\ndef ivyDeps = Agg(ivy\"a:real:1\") // ivy\"a:trailing:1\"\n",
+			[]millDep{{"a:real", "1", core.Runtime}},
+		},
+		"strings that look like comments or braces": {
+			`
+val url = "https://example.org/}{"
+object x extends ScalaTests {
+  def note = "}"
+  def ivyDeps = Agg(ivy"a:inside:1")
+}
+def raw = s"${url}/}"
+def ivyDeps = Agg(ivy"a:outside:1")`,
+			[]millDep{
+				{"a:inside", "1", core.Test},
+				{"a:outside", "1", core.Runtime},
+			},
+		},
+		"versions from string vals": {
+			`
+val cats = "2.12.0"
+val twice = "1"
+val twice = "2"
+def ivyDeps = Agg(ivy"a:braced:${cats}", ivy"a:plain:$cats", ivy"a:twice:${twice}", ivy"a:expr:${cats.toString}")`,
+			[]millDep{
+				{"a:braced", "2.12.0", core.Runtime},
+				{"a:expr", "", core.Runtime},
+				{"a:plain", "2.12.0", core.Runtime},
+				{"a:twice", "", core.Runtime},
+			},
+		},
+		"expression with quotes inside an interpolation": {
+			`def ivyDeps = Agg(ivy"a:xml:${if (v().startsWith("2.11.")) "}" else "2.1.0"}", ivy"a:after:1")`,
+			[]millDep{
+				{"a:after", "1", core.Runtime},
+				{"a:xml", "", core.Runtime},
+			},
+		},
+		"unresolved group or artifact": {
+			`def ivyDeps = Agg(ivy"$org:lib:1", ivy"a:$lib:1", ivy"a:ok:1")`,
+			[]millDep{{"a:ok", "1", core.Runtime}},
+		},
+		"the same dependency twice": {
+			`def ivyDeps = Agg(ivy"a:lib:1", ivy"a:lib:1")`,
+			[]millDep{{"a:lib", "1", core.Runtime}},
+		},
+		"no dependencies": {
+			`object x extends ScalaModule { def scalaVersion = "3.3.1" }`,
+			nil,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := parseMill(t, "build.mill", tc.content); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("dependencies =\n%v\nwant\n%v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestMillRegistration(t *testing.T) {
+	for _, name := range []string{"build.mill", "build.sc", "sub/build.sc"} {
+		parser, ecosystem, kind := core.IdentifyParser(name)
+		if _, ok := parser.(*millParser); !ok || ecosystem != "maven" || kind != core.Manifest {
+			t.Errorf("IdentifyParser(%q) = %T %q %q, want the Mill parser for maven", name, parser, ecosystem, kind)
+		}
+	}
+}
