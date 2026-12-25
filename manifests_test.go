@@ -34,6 +34,9 @@ func TestParseAllEcosystems(t *testing.T) {
 		{"chef metadata.rb", "testdata/chef/metadata.rb", "chef", Manifest},
 		{"chef metadata.json", "testdata/chef/metadata.json", "chef", Manifest},
 		{"chef Berksfile", "testdata/chef/Berksfile", "chef", Manifest},
+		{"chef Policyfile.rb", "testdata/chef/Policyfile.rb", "chef", Manifest},
+		{"chef Berksfile.lock", "testdata/chef/Berksfile.lock", "chef", Lockfile},
+		{"chef Policyfile.lock.json", "testdata/chef/Policyfile.lock.json", "chef", Lockfile},
 		{"composer composer.json", "testdata/composer/composer.json", "composer", Manifest},
 		{"composer composer.lock", "testdata/composer/composer.lock", "composer", Lockfile},
 		{"helm Chart.yaml", "testdata/helm/Chart.yaml", "helm", Manifest},
@@ -42,6 +45,12 @@ func TestParseAllEcosystems(t *testing.T) {
 		{"helm requirements.lock", "testdata/helm/legacy/requirements.lock", "helm", Lockfile},
 		{"nix flake.lock", "testdata/nix/flake.lock", "nix", Lockfile},
 		{"vagrant Vagrantfile", "testdata/vagrant/Vagrantfile", "vagrant", Manifest},
+		{"hackage stack.yaml", "testdata/hackage/stack.yaml", "hackage", Manifest},
+		{"hex rebar.config", "testdata/rebar/rebar.config", "hex", Manifest},
+		{"clojars deps.edn", "testdata/clojure/deps.edn", "clojars", Manifest},
+		{"clojars bb.edn", "testdata/clojure/bb.edn", "clojars", Manifest},
+		{"hex myapp.app.src", "testdata/rebar/myapp.app.src", "hex", Manifest},
+		{"hackage cabal.project", "testdata/hackage/cabal.project", "hackage", Manifest},
 	}
 
 	for _, tc := range testCases {
@@ -403,6 +412,12 @@ func TestParseDeclaredLicenses(t *testing.T) {
 			licenses: []string{"ISC", "MIT", "Apache-2.0"},
 		},
 		{
+			name:     "app.src",
+			filename: "example.app.src",
+			content:  `{application, example, [{vsn, "1.0.0"}, {licenses, ["Apache-2.0"]}]}.`,
+			licenses: []string{"Apache-2.0"},
+		},
+		{
 			name:        "cargo",
 			filename:    "Cargo.toml",
 			content:     "[package]\nname = \"example\"\nversion = \"1.0.0\"\nlicense = \"MIT OR Apache-2.0\"\nlicense-file = \"LICENSE.md\"\n",
@@ -591,6 +606,7 @@ func TestParseName(t *testing.T) {
 		{"testdata/dub/dub.json", "ddox", "-"},
 		{"testdata/haxelib/haxelib.json", "flixel", "-"},
 		{"testdata/vcpkg/vcpkg.json", "warzone2100", "-"},
+		{"testdata/rebar/myapp.app.src", "myapp", "0.3.1"},
 		{"testdata/cpan/META.json", "App-rainbarf", "-"},
 		{"testdata/cran/DESCRIPTION", "ggplot2", "-"},
 		{"testdata/hackage/example.cabal", "cabal-parser", "-"},
@@ -660,6 +676,12 @@ func TestIdentifyFiles(t *testing.T) {
 		{"apm.lock.yaml", "apm", Lockfile, true},
 		{"apm.lock", "apm", Lockfile, true},
 
+		// buf
+		{"buf.yaml", "buf", Manifest, true},
+		{"buf.lock", "buf", Lockfile, true},
+		{"buf.work.yaml", "", "", false},
+		{"buf.gen.yaml", "", "", false},
+
 		// npm
 		{"package.json", "npm", Manifest, true},
 		{"package-lock.json", "npm", Lockfile, true},
@@ -680,17 +702,59 @@ func TestIdentifyFiles(t *testing.T) {
 		// golang
 		{"go.mod", "golang", Manifest, true},
 		{"go.sum", "golang", Supplement, true},
+		{"go.graph", "golang", Lockfile, true},
+		{"go.mod.graph", "golang", Lockfile, true},
+		{"go.modgraph", "golang", Lockfile, true},
 
 		// pypi
 		{"requirements.txt", "pypi", Manifest, true},
 		{"requirements-dev.txt", "pypi", Manifest, true},
 		{"requirements/test.txt", "pypi", Manifest, true},
 		{"requirements.frozen", "pypi", Manifest, true},
+		{"requirements.in", "pypi", Manifest, true},
+		{"requirements-dev.in", "pypi", Manifest, true},
+		{"dev-requirements.in", "pypi", Manifest, true},
+		{"requirements/test.in", "pypi", Manifest, true},
+		{"requirements/ci/lint.in", "pypi", Manifest, true},
 		{"requirements.rb", "", "", false},
+		{"pylock.toml", "pypi", Lockfile, true},
+		{"pylock.dev.toml", "pypi", Lockfile, true},
+		{"pip-inspect.deplock", "pypi", Lockfile, true},
 		{"Pipfile", "pypi", Manifest, true},
 		{"Pipfile.lock", "pypi", Lockfile, true},
 		{"pyproject.toml", "pypi", Manifest, true},
 		{"poetry.lock", "pypi", Lockfile, true},
+
+		// clojars
+		{"project.clj", "clojars", Manifest, true},
+		{"deps.edn", "clojars", Manifest, true},
+		{"bb.edn", "clojars", Manifest, true},
+		{"nested/deps.edn", "clojars", Manifest, true},
+		{"config.edn", "", "", false},
+
+		// hex
+		{"mix.exs", "hex", Manifest, true},
+		{"mix.lock", "hex", Lockfile, true},
+		{"rebar.lock", "hex", Lockfile, true},
+		{"rebar.config", "hex", Manifest, true},
+		{"myapp.app.src", "hex", Manifest, true},
+		{"src/myapp.app.src", "hex", Manifest, true},
+		{"rebar.config.script", "", "", false},
+		{"myapp.app", "", "", false},
+
+		// hackage
+		{"example.cabal", "hackage", Manifest, true},
+		{"stack.yaml", "hackage", Manifest, true},
+		{"stack.yaml.lock", "hackage", Lockfile, true},
+		{"cabal.project", "hackage", Manifest, true},
+		{"cabal.project.freeze", "hackage", Lockfile, true},
+		{"cabal.project.local", "", "", false},
+
+		// vcpkg
+		{"vcpkg.json", "vcpkg", Manifest, true},
+		{"ports/curl/CONTROL", "vcpkg", Manifest, true},
+		{"vcpkg/ports/zlib/CONTROL", "vcpkg", Manifest, true},
+		{"CONTROL", "", "", false},
 
 		// maven
 		{"pom.xml", "maven", Manifest, true},
@@ -817,6 +881,63 @@ func TestPURL(t *testing.T) {
 		}
 	}
 	t.Error("express dependency not found")
+}
+
+func TestJuliaPackageURLs(t *testing.T) {
+	const uuid = "cd3eb016-35fb-5094-929b-558a96fad6f3"
+	tests := []struct {
+		file    string
+		content string
+		want    map[string]string
+	}{
+		{"Project.toml", "[deps]\nHTTP = \"" + uuid + "\"\n[compat]\nHTTP = \"1\"", map[string]string{
+			"HTTP": "pkg:julia/HTTP?uuid=" + uuid,
+		}},
+		{"Manifest.toml", `[[deps.HTTP]]
+uuid = "cd3eb016-35fb-5094-929b-558a96fad6f3"
+version = "1.5.0"
+[deps.HTTP.weakdeps]
+uuid = "682c06a0-de6a-54ab-a142-c8b1cf79cde6"
+[[deps.LocalPkg]]
+path = "../LocalPkg"
+[[deps.JSON]]
+  uuid='682c06a0-de6a-54ab-a142-c8b1cf79cde6'
+  git-tree-sha1 = "38ac246bf4a68277c998730d815d58b204a5a725"
+`, map[string]string{
+			"HTTP":     "pkg:julia/HTTP@1.5.0?uuid=" + uuid,
+			"LocalPkg": "",
+			"JSON":     "pkg:julia/JSON@38ac246bf4a68277c998730d815d58b204a5a725?uuid=682c06a0-de6a-54ab-a142-c8b1cf79cde6",
+		}},
+		{"Manifest.toml", `[[HTTP]]
+uuid = "cd3eb016-35fb-5094-929b-558a96fad6f3"
+version = "0.9.1"
+[HTTP.deps]
+JSON = "682c06a0-de6a-54ab-a142-c8b1cf79cde6"
+[[JSON]]
+uuid = "682c06a0-de6a-54ab-a142-c8b1cf79cde6"
+version = "0.21.1"
+`, map[string]string{
+			"HTTP": "pkg:julia/HTTP@0.9.1?uuid=" + uuid,
+			"JSON": "pkg:julia/JSON@0.21.1?uuid=682c06a0-de6a-54ab-a142-c8b1cf79cde6",
+		}},
+		{"REQUIRE", "HTTP 1.0\n", map[string]string{"HTTP": ""}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.file, func(t *testing.T) {
+			result, err := Parse(tt.file, []byte(tt.content))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(result.Dependencies) != len(tt.want) {
+				t.Fatalf("got %d dependencies, want %d", len(result.Dependencies), len(tt.want))
+			}
+			for _, dep := range result.Dependencies {
+				if want, ok := tt.want[dep.Name]; !ok || dep.PURL != want || dep.Ecosystem != "julia" {
+					t.Errorf("%s: ecosystem %q, PURL %q; want julia, %q", dep.Name, dep.Ecosystem, dep.PURL, want)
+				}
+			}
+		})
+	}
 }
 
 func TestSwiftSourcePURLs(t *testing.T) {
@@ -1184,6 +1305,59 @@ DEPENDENCIES
 	}
 }
 
+func TestGemfileLockSourceOverrides(t *testing.T) {
+	const revision = "0123456789abcdef0123456789abcdef01234567"
+	const content = `GIT
+  remote: https://github.com/rails/rails.git
+  revision: ` + revision + `
+  branch: main
+  specs:
+    activesupport (8.1.0.alpha)
+    railties (8.1.0.alpha)
+
+PATH
+  remote: vendor/mylib
+  specs:
+    mylib (0.1.0)
+
+GEM
+  remote: https://rubygems.org/
+  specs:
+    rake (13.2.1)
+
+DEPENDENCIES
+  activesupport!
+  mylib!
+  rake
+`
+	r, err := Parse("Gemfile.lock", []byte(content))
+	if err != nil {
+		t.Fatal(err)
+	}
+	git := Source{Kind: SourceGit, Value: "https://github.com/rails/rails.git", Ref: revision, Branch: "main"}
+	want := map[string]struct {
+		source   Source
+		registry string
+		purl     string
+		direct   bool
+	}{
+		"activesupport": {git, "", "pkg:gem/activesupport@8.1.0.alpha", true},
+		"railties":      {git, "", "pkg:gem/railties@8.1.0.alpha", false},
+		"mylib":         {Source{Kind: SourcePath, Value: "vendor/mylib"}, "", "pkg:gem/mylib@0.1.0", true},
+		"rake":          {Source{}, "https://rubygems.org/", "pkg:gem/rake@13.2.1", true},
+	}
+	if len(r.Dependencies) != len(want) {
+		t.Fatalf("got %d dependencies, want %d", len(r.Dependencies), len(want))
+	}
+	for _, d := range r.Dependencies {
+		w, ok := want[d.Name]
+		if !ok || d.Source != w.source || d.RegistryURL != w.registry || d.PURL != w.purl || d.Direct != w.direct {
+			t.Errorf("%s: got source=%+v registry=%q purl=%q direct=%t, want %+v", d.Name, d.Source, d.RegistryURL, d.PURL, d.Direct, w)
+		}
+		delete(want, d.Name)
+	}
+}
+
 func TestPipfileLockRegistryURL(t *testing.T) {
 	content := `{
     "_meta": {
@@ -1269,6 +1443,301 @@ func TestGitmodulesPURLs(t *testing.T) {
 		}
 		if dependency.Source.Kind != SourceGit {
 			t.Errorf("%s source = %+v, want a git source", dependency.Name, dependency.Source)
+		}
+	}
+}
+
+func TestPnpmImporterRequests(t *testing.T) {
+	const packages = `packages:
+  react@18.3.1:
+    resolution: {}
+  react@19.0.0:
+    resolution: {}
+  '@scope/util@2.1.0':
+    resolution: {}
+`
+	const importers = `importers:
+  .:
+    dependencies:
+      react: {specifier: ^19.0.0, version: 19.0.0}
+      other: {specifier: ^19, version: 19.0.0}
+  apps/web:
+    devDependencies:
+      react: {specifier: ~19.0.0, version: 19.0.0}
+    optionalDependencies:
+      alias: {specifier: 'npm:@scope/util@^2', version: '@scope/util@2.1.0(react@19.0.0)'}
+  apps/legacy:
+    dependencies:
+      react: {version: 18.3.1}
+`
+	result, err := Parse("pnpm-lock.yaml", []byte(importers+packages))
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps := result.Dependencies
+	if len(deps) != 3 || len(result.Declarations) != 0 {
+		t.Fatalf("unexpected lockfile result: %+v", result)
+	}
+	if deps[0].Version != "18.3.1" || deps[0].Requests != nil || deps[1].Version != "19.0.0" {
+		t.Fatalf("unexpected versions or unrelated request: %+v", deps)
+	}
+	want := []DependencyRequest{
+		{Name: "react", Constraint: "^19.0.0", Importer: ".", Scope: Runtime, Location: "importers/./dependencies/react"},
+		{Name: "react", Constraint: "~19.0.0", Importer: "apps/web", Scope: Development, Location: "importers/apps%2Fweb/devDependencies/react"},
+	}
+	if !slices.Equal(deps[1].Requests, want) {
+		t.Fatalf("unexpected requests: %+v", deps[1].Requests)
+	}
+	alias := DependencyRequest{Name: "alias", Constraint: "npm:@scope/util@^2", Importer: "apps/web", Scope: Optional, Location: "importers/apps%2Fweb/optionalDependencies/alias"}
+	if got := deps[2].Requests; len(got) != 1 || got[0] != alias {
+		t.Fatalf("unexpected alias request: %+v", got)
+	}
+	plain, err := Parse("pnpm-lock.yaml", []byte(packages))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dep := range plain.Dependencies {
+		if dep.Requests != nil {
+			t.Fatalf("unexpected request without importers: %+v", dep)
+		}
+	}
+}
+
+func TestPnpmRequestVersions(t *testing.T) {
+	for _, version := range []string{"6", "9"} {
+		t.Run(version, func(t *testing.T) {
+			data, err := os.ReadFile("testdata/npm/pnpm-lockfile-version-" + version + "/pnpm-lock.yaml")
+			if err != nil {
+				t.Fatal(err)
+			}
+			result, err := Parse("pnpm-lock.yaml", data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := map[string]string{"@babel/types": "@babel/types", "zod": "alias-package", "babel": "babel", "mocha": "mocha"}
+			for _, d := range result.Dependencies {
+				for _, r := range d.Requests {
+					if want[d.Name] != r.Name || r.Importer != "." {
+						t.Fatalf("%s: %+v", d.Name, r)
+					}
+					delete(want, d.Name)
+				}
+			}
+			if len(want) > 0 {
+				t.Fatalf("missing requests: %v", want)
+			}
+		})
+	}
+}
+
+func TestPnpmV6PeerRequests(t *testing.T) {
+	result, err := Parse("pnpm-lock.yaml", []byte(`lockfileVersion: '6.0'
+importers:
+  apps/web:
+    dependencies:
+      react-dom: {specifier: ^18, version: 18.2.0(react@18.2.0)}
+      alias: {specifier: 'npm:lodash', version: /lodash@4.17.21}
+packages:
+  /react-dom@18.2.0(react@17.0.0):
+    resolution: {}
+  /react-dom@18.2.0(react@18.2.0):
+    resolution: {}
+  /lodash@4.17.21:
+    resolution: {}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps := result.Dependencies
+	if len(deps) != 3 || len(deps[0].Requests) != 0 || len(deps[1].Requests) != 1 || len(deps[2].Requests) != 1 || deps[2].Requests[0].Name != "alias" {
+		t.Fatalf("unexpected requests: %+v", deps)
+	}
+}
+
+func TestPnpmCatalogAlias(t *testing.T) {
+	result, err := Parse("pnpm-lock.yaml", []byte(`importers:
+  .:
+    dependencies:
+      ms:
+        specifier: 'catalog:'
+        version: 2.1.3
+      ms-alias:
+        specifier: 'catalog:'
+        version: ms@2.1.3
+packages:
+  ms@2.1.3:
+    resolution: {}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []DependencyRequest{
+		{Name: "ms", Constraint: "catalog:", Importer: ".", Scope: Runtime, Location: "importers/./dependencies/ms"},
+		{Name: "ms-alias", Constraint: "catalog:", Importer: ".", Scope: Runtime, Location: "importers/./dependencies/ms-alias"},
+	}
+	if len(result.Dependencies) != 1 || !slices.Equal(result.Dependencies[0].Requests, want) {
+		t.Fatalf("unexpected catalog requests: %+v", result.Dependencies)
+	}
+}
+
+func TestDependencyDirectKnown(t *testing.T) {
+	for _, tc := range []struct {
+		file, content string
+		known         bool
+	}{
+		{"elm.json", `{"type":"application","dependencies":{"direct":{"elm/browser":"1.0.2"},"indirect":{"elm/time":"1.0.0"}}}`, true},
+		{"elm/elm-package.json", "", true},
+		{"golang/go.mod", "", true},
+		{"golang/go.graph", "", true},
+		{"golang/go-resolved-dependencies.json", "", true},
+		{"golang/go.sum", "", false},
+		{"pypi/pip-inspect.deplock", "", true},
+		{"pip-inspect.deplock", `{"installed":[{"metadata":{"name":"example"}}]}`, false},
+		{"npm/npm-lockfile-version-3/package-lock.json", "", true},
+		{"package-lock.json", `{"lockfileVersion":3,"packages":{"node_modules/x":{"version":"1.0.0"}}}`, false},
+		{"npm/yarn-pnp/.pnp.cjs", "", true},
+		{"npm/bun-lockb/bun.lockb", "", true},
+		{"apm/apm.lock.yaml", "", true},
+		{"gem/Gemfile.lock", "", true},
+		{"cocoapods/Podfile.lock", "", true},
+		{"github-actions/actions.lock", "", true},
+		{"maven/gradle/dependencies.lock", "", true},
+		{"dependencies.lock", `{"runtime":{"org:lib":{"locked":"1","transitive":["org:app"]}}}`, true},
+		{"central/packages.lock.json", `{"dependencies":{"net8.0":{"Lib":{"type":"CentralTransitive","resolved":"1"}}}}`, true},
+		{"lake/lake-manifest.json", "", true},
+		{"packages.lock.json", `{"dependencies":{"net8.0":{"Example":{"type":"Transitive","resolved":"1.0"}}}}`, true},
+		{"pub/pubspec.lock", "", true},
+		{"swift/Package.resolved.2", "", false},
+	} {
+		t.Run(tc.file, func(t *testing.T) {
+			content := []byte(tc.content)
+			if len(content) == 0 {
+				var err error
+				content, err = os.ReadFile("testdata/" + tc.file)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			name := strings.TrimSuffix(filepath.Base(tc.file), ".2")
+			if name == "actions.lock" {
+				name = ".github/workflows/actions.lock"
+			}
+			result, err := Parse(name, content)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(result.Dependencies) == 0 {
+				t.Fatal("expected dependencies")
+			}
+			for _, dep := range result.Dependencies {
+				if dep.DirectKnown != tc.known || (!tc.known && dep.Direct) || (name == "elm.json" && dep.Direct != (dep.Name == "elm/browser")) {
+					t.Fatalf("unexpected relationship: %+v", dep)
+				}
+			}
+		})
+	}
+}
+
+func TestLockfilePrefersDirectDependency(t *testing.T) {
+	for file, content := range map[string]string{
+		"dependencies.lock": `{
+ "compile":{"org:lib":{"locked":"1","transitive":["org:app"]}},
+ "test":{"org:lib":{"locked":"2","requested":"2"}},
+ "testRuntime":{"org:lib":{"locked":"3","requested":"3"}}}`,
+		"packages.lock.json": `{"dependencies":{
+ "net6.0":{"Lib":{"type":"CentralTransitive","resolved":"1"}},
+ "net7.0":{"Lib":{"type":"Direct","resolved":"2"}},
+ "net8.0":{"Lib":{"type":"Direct","resolved":"3"}}}}`,
+	} {
+		t.Run(file, func(t *testing.T) {
+			result, err := Parse(file, []byte(content))
+			if err != nil {
+				t.Fatal(err)
+			}
+			deps := result.Dependencies
+			if len(deps) != 1 || !deps[0].DirectKnown || !deps[0].Direct || deps[0].Version != "2" {
+				t.Fatalf("expected first direct entry, got %+v", deps)
+			}
+		})
+	}
+}
+
+func TestAlireManifestThroughParse(t *testing.T) {
+	t.Parallel()
+
+	ecosystem, kind, ok := Identify("crates/hello/alire.toml")
+	if !ok || ecosystem != "alire" || kind != Manifest {
+		t.Fatalf("Identify = %q, %q, %v; want alire manifest", ecosystem, kind, ok)
+	}
+	content, err := os.ReadFile("testdata/alire/utilada_aws-2.7.0.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := Parse("alire.toml", content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Ecosystem != "alire" || result.Name != "utilada_aws" || len(result.Dependencies) != 7 {
+		t.Fatalf("got ecosystem %q name %q with %d dependencies", result.Ecosystem, result.Name, len(result.Dependencies))
+	}
+	for _, dependency := range result.Dependencies {
+		if dependency.PURL != "" {
+			t.Errorf("Alire PURL = %q, want empty", dependency.PURL)
+		}
+	}
+	for _, declaration := range result.Declarations {
+		if declaration.PURL != "" {
+			t.Errorf("Alire declaration PURL = %q, want empty", declaration.PURL)
+		}
+	}
+}
+
+func TestFlakeNixAttributeSetInputThroughParse(t *testing.T) {
+	t.Parallel()
+
+	result, err := Parse("flake.nix", []byte(`{
+  inputs.import-cargo = {
+    type = "github";
+    owner = "edolstra";
+    repo = "import-cargo";
+  };
+
+  outputs = { self, import-cargo }: {};
+}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Dependencies) != 1 || result.Dependencies[0].Name != "import-cargo" || !result.Dependencies[0].Direct {
+		t.Fatalf("dependencies = %+v, want one direct import-cargo", result.Dependencies)
+	}
+}
+
+func TestChefLockfilesThroughParse(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		file     string
+		wantDeps int
+	}{
+		{"Berksfile.lock", 5},
+		{"Policyfile.lock.json", 4},
+		{"Policyfile.rb", 5},
+	} {
+		content, err := os.ReadFile("testdata/chef/" + tc.file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		result, err := Parse("cookbooks/example/"+tc.file, content)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.file, err)
+		}
+		if result.Ecosystem != "chef" || len(result.Dependencies) != tc.wantDeps {
+			t.Errorf("%s: ecosystem %q with %d dependencies, want chef with %d", tc.file, result.Ecosystem, len(result.Dependencies), tc.wantDeps)
+		}
+		for _, dependency := range result.Dependencies {
+			if dependency.PURL != "" {
+				t.Errorf("%s: Chef candidate PURL = %q, want empty", tc.file, dependency.PURL)
+			}
 		}
 	}
 }

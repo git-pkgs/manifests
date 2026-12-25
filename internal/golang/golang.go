@@ -17,8 +17,8 @@ func init() {
 	// go.sum - supplement (provides integrity hashes for go.mod dependencies)
 	core.Register("golang", core.Supplement, &goSumParser{}, core.ExactMatch("go.sum"))
 
-	// go.graph - lockfile (go mod graph output)
-	core.Register("golang", core.Lockfile, &goGraphParser{}, core.ExactMatch("go.graph"))
+	// go mod graph output saved under any of its common names
+	core.Register("golang", core.Lockfile, &goGraphParser{}, core.ExactMatch("go.graph", "go.mod.graph", "go.modgraph"))
 }
 
 // goModParser parses go.mod files.
@@ -52,7 +52,25 @@ func (p *goModParser) Parse(filename string, content []byte) (*core.Result, erro
 		}
 	}
 
-	return &core.Result{Name: modulePath, Dependencies: deps, Declarations: declarations, Replacements: replacements}, nil
+	var requirements []core.Requirement
+	for _, verb := range []string{"go", "toolchain"} {
+		kind := core.RequirementRuntime
+		if verb == "toolchain" {
+			kind = core.RequirementToolchain
+		}
+		for _, d := range goModDirectives(text, verb) {
+			if len(d.tokens) == 1 {
+				requirements = append(requirements, core.Requirement{Kind: kind, Name: "go", Constraint: d.tokens[0]})
+			}
+		}
+	}
+	return &core.Result{
+		Name:         modulePath,
+		Requirements: requirements,
+		Dependencies: deps,
+		Declarations: declarations,
+		Replacements: replacements,
+	}, nil
 }
 
 // collectToolPaths scans go.mod lines for tool directives (both single-line and block form)
@@ -292,10 +310,11 @@ func newRequireDep(name, version, rawLine string, tools map[string]bool) core.De
 		scope = core.Development
 	}
 	return core.Dependency{
-		Name:    name,
-		Version: version,
-		Scope:   scope,
-		Direct:  direct,
+		Name:        name,
+		Version:     version,
+		Scope:       scope,
+		Direct:      direct,
+		DirectKnown: true,
 	}
 }
 
@@ -444,10 +463,11 @@ func (p *goGraphParser) Parse(filename string, content []byte) (*core.Result, er
 		seen[name] = true
 
 		deps = append(deps, core.Dependency{
-			Name:    name,
-			Version: version,
-			Scope:   core.Runtime,
-			Direct:  directDeps[name],
+			Name:        name,
+			Version:     version,
+			Scope:       core.Runtime,
+			Direct:      directDeps[name],
+			DirectKnown: len(directDeps) > 0,
 		})
 	}
 

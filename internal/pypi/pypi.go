@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"maps"
 	"net/url"
+	"path"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -26,6 +28,8 @@ func init() {
 			core.ExactMatch("requirements.txt", "requirements.frozen"),
 			core.GlobMatch("*requirements*.txt"),
 			core.GlobMatch("requirements/*.txt"),
+			core.GlobMatch("*requirements*.in"),
+			core.CustomMatch(requirementsDirInMatch),
 		))
 
 	// Pipfile - manifest
@@ -58,59 +62,74 @@ func init() {
 	core.Register("pypi", core.Manifest, &setupCfgParser{}, core.ExactMatch("setup.cfg"))
 
 	// pylock.toml - lockfile (PEP 751)
-	core.Register("pypi", core.Lockfile, &pylockTomlParser{}, core.ExactMatch("pylock.toml"))
+	core.Register("pypi", core.Lockfile, &pylockTomlParser{},
+		core.AnyMatch(core.ExactMatch("pylock.toml"), core.CustomMatch(namedPylockMatch)))
+}
+
+// requirementsDirInMatch matches requirements/**/*.in, the pip-tools input
+// files kept under a requirements directory at any depth.
+func requirementsDirInMatch(filename string) bool {
+	name := filepath.ToSlash(filename)
+	if !strings.HasSuffix(name, ".in") {
+		return false
+	}
+	dir := path.Dir(name)
+	return dir == "requirements" || strings.HasPrefix(dir, "requirements/") ||
+		strings.HasSuffix(dir, "/requirements") || strings.Contains(dir, "/requirements/")
+}
+
+// namedPylockMatch matches pylock.<name>.toml, where PEP 751 requires a
+// non-empty name without dots.
+func namedPylockMatch(filename string) bool {
+	name := path.Base(filepath.ToSlash(filename))
+	middle, ok := strings.CutPrefix(name, "pylock.")
+	if !ok {
+		return false
+	}
+	middle, ok = strings.CutSuffix(middle, ".toml")
+	return ok && middle != "" && !strings.Contains(middle, ".")
 }
 
 // requirementsTxtParser parses requirements.txt files.
 type requirementsTxtParser struct{}
 
-var (
-	// pkg==1.0.0 or pkg>=1.0.0 or pkg~=1.0.0
-	requirementRegex = regexp.MustCompile(`^([a-zA-Z0-9_.-]+(?:\[[^\]]+\])?)\s*(==|>=|<=|~=|!=|>|<)?(.*)`)
-)
-
 func (p *requirementsTxtParser) Parse(filename string, content []byte) (*core.Result, error) {
 	var deps []core.Dependency
 	var declarations []core.Declaration
 	locations := make(map[string]int)
-	lines := strings.SplitSeq(string(content), "\n")
 
-	for line := range lines {
-		// Remove comments
-		if idx := strings.Index(line, "#"); idx >= 0 {
-			line = line[:idx]
-		}
-		line = strings.TrimSpace(line)
-
+	for line := range strings.SplitSeq(string(content), "\n") {
+		line = requirementsLine(line)
 		// Skip empty lines and options
 		if line == "" || strings.HasPrefix(line, "-") {
 			continue
 		}
-
-		if match := requirementRegex.FindStringSubmatch(line); match != nil {
-			name := match[1]
-			// Remove extras bracket if present
-			if idx := strings.Index(name, "["); idx >= 0 {
-				name = name[:idx]
-			}
-
-			version := ""
-			if match[2] != "" && match[3] != "" {
-				version = match[2] + match[3]
-			}
-			version = pep508Version(version)
-
-			deps = append(deps, core.Dependency{
-				Name:    name,
-				Version: version,
-				Scope:   core.Runtime,
-				Direct:  true,
-			})
-			appendPyPIDeclaration(&declarations, locations, "requirements", name, version, core.Runtime)
+		if requirement, ok := parsePEP508Requirement(line); ok {
+			appendPEP508(&deps, &declarations, locations, "requirements", requirement, core.Runtime)
 		}
 	}
 
 	return &core.Result{Dependencies: deps, Declarations: declarations}, nil
+}
+
+// requirementsLine returns the requirement on a requirements.txt line without
+// its comment, a trailing line continuation or per-requirement options such
+// as --hash. As in pip, "#" starts a comment at the start of the line or
+// after white space, so a URL fragment is kept.
+func requirementsLine(line string) string {
+	for index := 0; index < len(line); index++ {
+		if line[index] == '#' && (index == 0 || line[index-1] == ' ' || line[index-1] == '\t') {
+			line = line[:index]
+			break
+		}
+	}
+	line = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(line), "\\"))
+	for _, separator := range []string{" --", "\t--"} {
+		if index := strings.Index(line, separator); index > 0 {
+			line = strings.TrimSpace(line[:index])
+		}
+	}
+	return line
 }
 
 // pipfileParser parses Pipfile (TOML format).
@@ -266,8 +285,15 @@ func convertPythonHash(h string) string {
 type pyprojectParser struct{}
 
 func (p *pyprojectParser) Parse(filename string, content []byte) (*core.Result, error) {
+	return p.ParseInRoot(filename, content, "")
+}
+
+func (p *pyprojectParser) ParseInRoot(filename string, content []byte, root string) (*core.Result, error) {
 	var pyproject struct {
 		Tool struct {
+			Setuptools struct {
+				Dynamic map[string]any `toml:"dynamic"`
+			} `toml:"setuptools"`
 			Poetry struct {
 				Name            string         `toml:"name"`
 				Version         string         `toml:"version"`
@@ -286,6 +312,8 @@ func (p *pyprojectParser) Parse(filename string, content []byte) (*core.Result, 
 			} `toml:"pdm"`
 		} `toml:"tool"`
 		Project struct {
+			Dynamic              []string            `toml:"dynamic"`
+			RequiresPython       any                 `toml:"requires-python"`
 			Name                 string              `toml:"name"`
 			Version              string              `toml:"version"`
 			License              any                 `toml:"license"`
@@ -294,6 +322,11 @@ func (p *pyprojectParser) Parse(filename string, content []byte) (*core.Result, 
 			Dependencies         []string            `toml:"dependencies"`
 			OptionalDependencies map[string][]string `toml:"optional-dependencies"`
 		} `toml:"project"`
+		BuildSystem struct {
+			// Requires is decoded loosely so a malformed value does not fail
+			// the parse.
+			Requires any `toml:"requires"`
+		} `toml:"build-system"`
 	}
 
 	metadata, err := toml.Decode(string(content), &pyproject)
@@ -362,30 +395,36 @@ func (p *pyprojectParser) Parse(filename string, content []byte) (*core.Result, 
 
 	// PEP 621 format
 	for _, dep := range pyproject.Project.Dependencies {
-		name, version := parsePEP508(dep)
-		deps = append(deps, core.Dependency{
-			Name:    name,
-			Version: version,
-			Scope:   core.Runtime,
-			Direct:  true,
-		})
-		appendPyPIDeclaration(&declarations, locations, "project/dependencies", name, version, core.Runtime)
+		if requirement, ok := parsePEP508Requirement(dep); ok {
+			appendPEP508(&deps, &declarations, locations, "project/dependencies", requirement, core.Runtime)
+		}
 	}
 
 	// PEP 621 optional dependencies
 	for _, groupName := range sortedStringKeys(pyproject.Project.OptionalDependencies) {
 		groupDeps := pyproject.Project.OptionalDependencies[groupName]
 		scope := optionalGroupScope(groupName)
+		location := "project/optional-dependencies/" + url.PathEscape(groupName)
 		for _, dep := range groupDeps {
-			name, version := parsePEP508(dep)
-			deps = append(deps, core.Dependency{
-				Name:    name,
-				Version: version,
-				Scope:   scope,
-				Direct:  true,
-			})
-			location := "project/optional-dependencies/" + url.PathEscape(groupName)
-			appendPyPIDeclaration(&declarations, locations, location, name, version, scope)
+			if requirement, ok := parsePEP508Requirement(dep); ok {
+				appendPEP508(&deps, &declarations, locations, location, requirement, scope)
+			}
+		}
+	}
+
+	diagnostics := dynamicFiles(filename, root, pyproject.Project.Dynamic, pyproject.Tool.Setuptools.Dynamic, &deps, &declarations, locations)
+
+	// PEP 518 build requirements. The build-backend is a module path, not a
+	// package, so it is not recorded.
+	if requires, ok := pyproject.BuildSystem.Requires.([]any); ok {
+		for _, value := range requires {
+			text, ok := value.(string)
+			if !ok {
+				continue
+			}
+			if requirement, ok := parsePEP508Requirement(text); ok {
+				appendPEP508(&deps, &declarations, locations, "build-system/requires", requirement, core.Build)
+			}
 		}
 	}
 
@@ -416,14 +455,20 @@ func (p *pyprojectParser) Parse(filename string, content []byte) (*core.Result, 
 	}
 	core.AddScript(&scripts, "tool.pdm.build.custom-hook", pyproject.Tool.PDM.Build.CustomHook)
 
+	var requirements []core.Requirement
+	if v, ok := pyproject.Project.RequiresPython.(string); ok {
+		requirements = []core.Requirement{{Kind: core.RequirementRuntime, Name: "python", Constraint: v}}
+	}
 	return &core.Result{
 		Name:         selfName,
 		Version:      selfVersion,
 		Licenses:     licenses,
 		LicenseFile:  licenseFile,
+		Requirements: requirements,
 		Scripts:      scripts,
 		Dependencies: deps,
 		Declarations: declarations,
+		Diagnostics:  diagnostics,
 	}, nil
 }
 
@@ -456,13 +501,6 @@ func appendPyPIDeclaration(
 		Direct:   true,
 		Location: location,
 	})
-}
-
-// pep508Version removes the environment marker from a PEP 508 version
-// requirement.
-func pep508Version(version string) string {
-	version, _, _ = strings.Cut(version, ";")
-	return strings.TrimSpace(version)
 }
 
 func pyprojectLicenses(license any, licenseFiles, classifiers []string) ([]string, string) {
@@ -519,48 +557,6 @@ func extractPoetryVersion(value any) string {
 	return "*"
 }
 
-func parsePEP508(dep string) (string, string) {
-	// Simple parsing for "pkg>=1.0.0" or "pkg[extra]>=1.0.0"
-	dep = strings.TrimSpace(dep)
-
-	// Find where version spec starts
-	for i, c := range dep {
-		if c == '>' || c == '<' || c == '=' || c == '~' || c == '!' || c == ';' {
-			name := strings.TrimSpace(dep[:i])
-			parenthesized := strings.HasSuffix(name, "(")
-			if parenthesized {
-				name = strings.TrimSpace(strings.TrimSuffix(name, "("))
-			}
-			// Remove extras
-			if idx := strings.Index(name, "["); idx >= 0 {
-				name = name[:idx]
-			}
-			version := ""
-			if c != ';' {
-				// Find end of version (before ;)
-				rest := dep[i:]
-				if idx := strings.Index(rest, ";"); idx >= 0 {
-					rest = rest[:idx]
-				}
-				version = strings.TrimSpace(rest)
-				if parenthesized {
-					version = strings.TrimSpace(strings.TrimSuffix(version, ")"))
-				}
-			}
-			return name, version
-		}
-	}
-
-	// No version spec
-	name := dep
-	if idx := strings.Index(name, "["); idx >= 0 {
-		name = name[:idx]
-	}
-	return name, ""
-}
-
-// optionalGroupScope maps a PEP 621 optional-dependency group name to a scope.
-// Well-known dev/test group names get their own scope; everything else is optional.
 func optionalGroupScope(groupName string) core.Scope {
 	switch strings.ToLower(groupName) {
 	case groupDev, groupDevelopment, "develop", "lint":
@@ -821,10 +817,6 @@ func (p *pipResolvedDepsParser) Parse(filename string, content []byte) (*core.Re
 type setupPyParser struct{}
 
 var (
-	// Match install_requires list items
-	installRequiresRegex = regexp.MustCompile(`install_requires\s*=\s*\[([^\]]*)\]`)
-	// Match extras_require dict
-	extrasRequireRegex = regexp.MustCompile(`extras_require\s*=\s*\{([^}]*)\}`)
 	// Match quoted string
 	quotedStringRegex = regexp.MustCompile(`['"]([^'"]+)['"]`)
 	// Match name= keyword argument in setup()
@@ -839,7 +831,6 @@ var (
 )
 
 func (p *setupPyParser) Parse(filename string, content []byte) (*core.Result, error) {
-	var deps []core.Dependency
 	contentStr := string(content)
 
 	var selfName, selfVersion string
@@ -864,44 +855,16 @@ func (p *setupPyParser) Parse(filename string, content []byte) (*core.Result, er
 		}
 	}
 
-	// Parse install_requires
-	const regexCaptureGroups = 2 // full match + first capture group
-	if match := installRequiresRegex.FindStringSubmatch(contentStr); match != nil {
-		for _, req := range quotedStringRegex.FindAllStringSubmatch(match[1], -1) {
-			if len(req) >= regexCaptureGroups {
-				name, version := parseSetupRequirement(req[1])
-				deps = append(deps, core.Dependency{
-					Name:    name,
-					Version: version,
-					Scope:   core.Runtime,
-					Direct:  true,
-				})
-			}
-		}
-	}
-
-	// Parse extras_require
-	if match := extrasRequireRegex.FindStringSubmatch(contentStr); match != nil {
-		for groupName, groupDeps := range parseExtrasRequire(match[1]) {
-			scope := optionalGroupScope(groupName)
-			for _, req := range groupDeps {
-				name, version := parseSetupRequirement(req)
-				deps = append(deps, core.Dependency{
-					Name:    name,
-					Version: version,
-					Scope:   scope,
-					Direct:  true,
-				})
-			}
-		}
-	}
+	deps, extractionStatus, diagnostics := setupDependencies(contentStr)
 
 	return &core.Result{
-		Name:         selfName,
-		Version:      selfVersion,
-		Licenses:     licenses,
-		LicenseFile:  licenseFile,
-		Dependencies: deps,
+		Name:             selfName,
+		Version:          selfVersion,
+		Licenses:         licenses,
+		LicenseFile:      licenseFile,
+		Dependencies:     deps,
+		ExtractionStatus: extractionStatus,
+		Diagnostics:      diagnostics,
 	}, nil
 }
 
@@ -938,36 +901,30 @@ func (p *setupCfgParser) Parse(_ string, content []byte) (*core.Result, error) {
 	}
 
 	var deps []core.Dependency
-	for _, requirement := range configLines(options["install_requires"]) {
-		name, version := parseSetupRequirement(requirement)
-		if name != "" {
-			deps = append(deps, core.Dependency{
-				Name:    name,
-				Version: version,
-				Scope:   core.Runtime,
-				Direct:  true,
-			})
+	for _, text := range configLines(options["install_requires"]) {
+		if requirement, ok := parsePEP508Requirement(text); ok {
+			deps = append(deps, requirement.dependency(core.Runtime))
 		}
 	}
-	for group, value := range sections["options.extras_require"] {
-		for _, requirement := range configLines(value) {
-			name, version := parseSetupRequirement(requirement)
-			if name != "" {
-				deps = append(deps, core.Dependency{
-					Name:    name,
-					Version: version,
-					Scope:   optionalGroupScope(group),
-					Direct:  true,
-				})
+	extras := sections["options.extras_require"]
+	for _, group := range sortedStringKeys(extras) {
+		for _, text := range configLines(extras[group]) {
+			if requirement, ok := parsePEP508Requirement(text); ok {
+				deps = append(deps, requirement.dependency(optionalGroupScope(group)))
 			}
 		}
 	}
 
+	var requirements []core.Requirement
+	if v, ok := options["python_requires"]; ok {
+		requirements = []core.Requirement{{Kind: core.RequirementRuntime, Name: "python", Constraint: v}}
+	}
 	return &core.Result{
 		Name:         strings.TrimSpace(metadata["name"]),
 		Version:      strings.TrimSpace(metadata["version"]),
 		Licenses:     licenses,
 		LicenseFile:  licenseFile,
+		Requirements: requirements,
 		Dependencies: deps,
 	}, nil
 }
@@ -1031,42 +988,6 @@ func configCommaValues(value string) []string {
 		}
 	}
 	return values
-}
-
-func parseSetupRequirement(req string) (string, string) {
-	// Parse "package>=1.0,<2.0" or "package==1.0" etc.
-	req = strings.TrimSpace(req)
-
-	for i, c := range req {
-		if c == '>' || c == '<' || c == '=' || c == '~' || c == '!' {
-			name := strings.TrimSpace(req[:i])
-			version := strings.TrimSpace(req[i:])
-			return name, version
-		}
-	}
-
-	return req, ""
-}
-
-// extrasRequireGroupRegex matches a group key and its list value inside extras_require,
-// e.g. 'testing': ['pkg1', 'pkg2>=1.0']
-var extrasRequireGroupRegex = regexp.MustCompile(`['"]([^'"]+)['"]\s*:\s*\[([^\]]*)\]`)
-
-// parseExtrasRequire parses the inner content of a setup.py extras_require dict
-// and returns a map of group name to list of requirement strings.
-func parseExtrasRequire(content string) map[string][]string {
-	groups := make(map[string][]string)
-	const regexCaptureGroups = 2
-	for _, match := range extrasRequireGroupRegex.FindAllStringSubmatch(content, -1) {
-		groupName := match[1]
-		listContent := match[2]
-		for _, req := range quotedStringRegex.FindAllStringSubmatch(listContent, -1) {
-			if len(req) >= regexCaptureGroups {
-				groups[groupName] = append(groups[groupName], req[1])
-			}
-		}
-	}
-	return groups
 }
 
 // pylockTomlParser parses pylock.toml files (PEP 751).

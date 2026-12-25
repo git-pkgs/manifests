@@ -71,11 +71,12 @@ func (p *actionsLockParser) Parse(filename string, content []byte) (*core.Result
 		}
 		version := actionsLockVersion(lock.Version, keyRef, action)
 		deps = append(deps, core.Dependency{
-			Name:      name,
-			Version:   version,
-			Scope:     core.Runtime,
-			Integrity: action.Commit,
-			Direct:    direct[key],
+			Name:        name,
+			Version:     version,
+			Scope:       core.Runtime,
+			Integrity:   action.Commit,
+			Direct:      direct[key],
+			DirectKnown: lock.Workflows != nil,
 		})
 	}
 

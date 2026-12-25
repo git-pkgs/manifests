@@ -1,16 +1,20 @@
 package npm
 
 import (
-	"github.com/git-pkgs/manifests/internal/core"
+	"net/url"
 	"strings"
+
+	"github.com/git-pkgs/manifests/internal/core"
+	"go.yaml.in/yaml/v3"
 )
 
 func init() {
-	core.Register("npm", core.Lockfile, &pnpmLockParser{}, core.ExactMatch("pnpm-lock.yaml"))
+	// shrinkwrap.yaml is the pnpm 1 and 2 name for the same lockfile.
+	core.Register("npm", core.Lockfile, &pnpmLockParser{}, core.ExactMatch("pnpm-lock.yaml", "shrinkwrap.yaml"))
 }
 
 // extractPnpmPackageKey extracts package key from "  /name/ver:" or "  '@scope/name@ver':" lines
-// indented by exactly indent spaces.
+// indented by exactly indent spaces. Host-prefixed and local keys are returned too.
 func extractPnpmPackageKey(line string, indent int) (string, bool) {
 	// Must start with exactly indent spaces so nested keys (peerDependenciesMeta etc) are skipped
 	if indent == 0 || len(line) < indent+2 || core.LeadingSpaces(line) != indent {
@@ -25,12 +29,30 @@ func extractPnpmPackageKey(line string, indent int) (string, bool) {
 	if len(key) >= 2 && (key[0] == '\'' || key[0] == '"') {
 		key = key[1 : len(key)-1]
 	}
-	// v5 format starts with /, scoped v6+ starts with @,
-	// non-scoped v6+ (e.g. "acorn@5.7.4") must contain @ as version separator
-	if len(key) == 0 || (key[0] != '/' && key[0] != '@' && !strings.Contains(key, "@")) {
+	if len(key) == 0 {
 		return "", false
 	}
 	return key, true
+}
+
+// isPnpmHostedKey reports whether key is host-prefixed like github.com/user/repo/sha rather than name@version.
+func isPnpmHostedKey(key string) bool {
+	if key[0] == '/' || key[0] == '@' {
+		return false
+	}
+	atIdx := strings.IndexByte(key, '@')
+	slashIdx := strings.IndexByte(key, '/')
+	return atIdx < 0 || (slashIdx >= 0 && slashIdx < atIdx)
+}
+
+// isPnpmLocalKey reports whether key points at a local tarball or directory, written as
+// file:path in pnpm 5 and as name@file:path in pnpm 6 and later.
+func isPnpmLocalKey(key string) bool {
+	if strings.HasPrefix(key, "file:") || strings.HasPrefix(key, "link:") {
+		return true
+	}
+	_, version := parsePnpmPackageKey(key)
+	return strings.HasPrefix(version, "file:") || strings.HasPrefix(version, "link:")
 }
 
 // extractPnpmIntegrity extracts sha hash from "integrity: shaXXX" pattern
@@ -54,6 +76,10 @@ func extractPnpmTarball(line string) (string, bool) {
 	// Check for "tarball:" pattern (v6+ format)
 	if idx := strings.Index(line, "tarball:"); idx >= 0 {
 		rest := strings.TrimSpace(line[idx+8:])
+		// An inline resolution such as {tarball: https://...} ends at its brace.
+		if end := strings.IndexAny(rest, ",}"); end >= 0 {
+			rest = strings.TrimSpace(rest[:end])
+		}
 		// Remove surrounding quotes if present
 		if len(rest) >= 2 && (rest[0] == '\'' || rest[0] == '"') {
 			rest = rest[1 : len(rest)-1]
@@ -65,7 +91,7 @@ func extractPnpmTarball(line string) (string, bool) {
 	return "", false
 }
 
-// pnpmLockParser parses pnpm-lock.yaml files using regex for speed.
+// pnpmLockParser parses pnpm-lock.yaml and legacy shrinkwrap.yaml files using regex for speed.
 type pnpmLockParser struct{}
 
 // pnpmPackageState tracks the current package being parsed within the packages section.
@@ -74,15 +100,33 @@ type pnpmPackageState struct {
 	integrity string
 	tarball   string
 	dev       bool
+	// commit and repo come from a git resolution.
+	commit           string
+	repo             string
+	resolutionIndent int
+	// hosted marks a key such as github.com/user/repo/sha, named by its name and version fields.
+	hosted      bool
+	name        string
+	version     string
+	fieldIndent int
 }
 
 // buildDependency converts the current package state into a Dependency and appends it to deps.
 // Returns the original slice unchanged if the key doesn't parse to a valid package.
-func buildDependency(deps []core.Dependency, state pnpmPackageState) []core.Dependency {
+func buildDependency(deps []core.Dependency, state pnpmPackageState, packages map[string]int) []core.Dependency {
 	if state.key == "" {
 		return deps
 	}
-	name, version := parsePnpmPackageKey(state.key)
+	name, version := state.name, state.version
+	if !state.hosted {
+		var keyVersion string
+		name, keyVersion = parsePnpmPackageKey(state.key)
+		// A Git or tarball key such as a@git+ssh://... has the package version only in its
+		// optional version field, while any other key's own version wins over that field.
+		if !strings.Contains(keyVersion, ":") {
+			version = keyVersion
+		}
+	}
 	if name == "" {
 		return deps
 	}
@@ -90,14 +134,56 @@ func buildDependency(deps []core.Dependency, state pnpmPackageState) []core.Depe
 	if state.dev {
 		scope = core.Development
 	}
-	return append(deps, core.Dependency{
-		Name:        name,
-		Version:     version,
-		Scope:       scope,
-		Direct:      false,
-		Integrity:   state.integrity,
-		RegistryURL: state.tarball,
-	})
+	packages[strings.TrimPrefix(state.key, "/")] = len(deps)
+	dep := core.Dependency{
+		Name:      name,
+		Version:   version,
+		Scope:     scope,
+		Direct:    false,
+		Integrity: state.integrity,
+	}
+	if repo, ok := npmLockCommitRepo(state.repo); ok && state.commit != "" {
+		setNpmLockSource(&dep, repo+"#"+state.commit)
+	} else if state.tarball != "" {
+		setNpmLockSource(&dep, state.tarball)
+	}
+	return append(deps, dep)
+}
+
+// updatePnpmResolution reads commit and repo from an inline or block resolution, so a
+// dependency named repo elsewhere in the package is not mistaken for one.
+func updatePnpmResolution(state *pnpmPackageState, line string) {
+	trimmed := strings.TrimSpace(line)
+	spaces := core.LeadingSpaces(line)
+	var fields string
+	switch {
+	case strings.HasPrefix(trimmed, "resolution:"):
+		fields = strings.TrimSpace(trimmed[len("resolution:"):])
+		state.resolutionIndent = 0
+		if fields == "" {
+			state.resolutionIndent = spaces
+			return
+		}
+		fields = strings.TrimSuffix(strings.TrimPrefix(fields, "{"), "}")
+	case state.resolutionIndent > 0 && spaces > state.resolutionIndent:
+		fields = trimmed
+	default:
+		state.resolutionIndent = 0
+		return
+	}
+	for _, field := range strings.Split(fields, ",") {
+		key, value, ok := strings.Cut(strings.TrimSpace(field), ":")
+		if !ok {
+			continue
+		}
+		value = strings.Trim(strings.TrimSpace(value), `'"`)
+		switch key {
+		case "commit":
+			state.commit = value
+		case "repo":
+			state.repo = value
+		}
+	}
 }
 
 // updatePackageState checks a line for integrity, tarball, or dev metadata and updates state accordingly.
@@ -113,6 +199,29 @@ func updatePackageState(state *pnpmPackageState, line string) {
 	}
 }
 
+// updatePackageFields reads the name and version fields of a package, which only
+// host-prefixed, Git and tarball packages write.
+func updatePackageFields(state *pnpmPackageState, line string, indent int) {
+	spaces := core.LeadingSpaces(line)
+	if state.fieldIndent == 0 && spaces > indent && strings.TrimSpace(line) != "" {
+		state.fieldIndent = spaces
+	}
+	if spaces != state.fieldIndent {
+		return
+	}
+	field, value, ok := strings.Cut(strings.TrimSpace(line), ":")
+	if !ok {
+		return
+	}
+	value = strings.Trim(strings.TrimSpace(value), `'"`)
+	switch field {
+	case "name":
+		state.name = value
+	case "version":
+		state.version = value
+	}
+}
+
 // isTopLevelKey returns true if the line starts a new top-level YAML key (not indented).
 func isTopLevelKey(line string) bool {
 	return len(line) > 0 && line[0] != ' ' && line[0] != '\n'
@@ -122,6 +231,7 @@ func (p *pnpmLockParser) Parse(filename string, content []byte) (*core.Result, e
 	text := string(content)
 	deps := make([]core.Dependency, 0, core.EstimateDeps(len(content)))
 
+	packages := make(map[string]int)
 	inPackages := false
 	indent := 0
 	var state pnpmPackageState
@@ -140,7 +250,7 @@ func (p *pnpmLockParser) Parse(filename string, content []byte) (*core.Result, e
 
 		// End of packages section (new top-level key)
 		if inPackages && isTopLevelKey(line) {
-			deps = buildDependency(deps, state)
+			deps = buildDependency(deps, state, packages)
 			inPackages = false
 			state = pnpmPackageState{}
 			return true
@@ -157,27 +267,42 @@ func (p *pnpmLockParser) Parse(filename string, content []byte) (*core.Result, e
 
 		// Package key line
 		if key, ok := extractPnpmPackageKey(line, indent); ok {
-			deps = buildDependency(deps, state)
-			state = pnpmPackageState{key: key}
+			deps = buildDependency(deps, state, packages)
+			switch {
+			case isPnpmLocalKey(key):
+				// Local packages are not reported.
+				state = pnpmPackageState{}
+			case !isPnpmHostedKey(key):
+				state = pnpmPackageState{key: key}
+			default:
+				// A host-prefixed key such as github.com/user/repo/sha takes its name and version from fields.
+				state = pnpmPackageState{key: key, hosted: true}
+			}
 			return true
 		}
-
 		// Collect metadata within a package block
 		if state.key != "" {
+			updatePackageFields(&state, line, indent)
+			updatePnpmResolution(&state, line)
 			updatePackageState(&state, line)
 		}
 		return true
 	})
 
 	// Flush the last package
-	deps = buildDependency(deps, state)
+	deps = buildDependency(deps, state, packages)
 
+	pnpmRequests(text, packages, deps)
 	return &core.Result{Dependencies: deps}, nil
 }
 
 // parsePnpmPackageKey parses a pnpm package key like "/@scope/name/1.0.0" or "@scope/name@1.0.0"
 func parsePnpmPackageKey(key string) (name, version string) {
 	key = strings.TrimPrefix(key, "/")
+	// v6+ peer suffixes such as (react@18.2.0) follow the version.
+	if parenIdx := strings.IndexByte(key, '('); parenIdx >= 0 {
+		key = key[:parenIdx]
+	}
 
 	// Format varies by lockfile version:
 	// v5: /@scope/name/1.0.0 or /name/1.0.0
@@ -189,47 +314,131 @@ func parsePnpmPackageKey(key string) (name, version string) {
 		rest := key[1:] // skip first @
 		if slashIdx := strings.Index(rest, "/"); slashIdx > 0 {
 			afterScope := rest[slashIdx+1:]
-			// Check if this is v5 style (@scope/name/version)
-			if nextSlash := strings.Index(afterScope, "/"); nextSlash > 0 {
-				name = "@" + rest[:slashIdx+1+nextSlash]
-				version = afterScope[nextSlash+1:]
-				// Remove any suffixes like (react@18.2.0)
-				if parenIdx := strings.Index(version, "("); parenIdx > 0 {
-					version = version[:parenIdx]
-				}
-				return name, version
-			}
-			// Check for v6+ style (@scope/name@version)
-			if atIdx := strings.Index(afterScope, "@"); atIdx > 0 {
-				name = "@" + rest[:slashIdx+1+atIdx]
-				version = afterScope[atIdx+1:]
-				if parenIdx := strings.Index(version, "("); parenIdx > 0 {
-					version = version[:parenIdx]
-				}
-				return name, version
+			if name, version, ok := splitPnpmNameVersion(afterScope); ok {
+				return "@" + rest[:slashIdx+1] + name, version
 			}
 		}
-	} else {
-		// Non-scoped package
-		// v5 style: name/version
-		if slashIdx := strings.Index(key, "/"); slashIdx > 0 {
-			name = key[:slashIdx]
-			version = key[slashIdx+1:]
-			if parenIdx := strings.Index(version, "("); parenIdx > 0 {
-				version = version[:parenIdx]
-			}
-			return name, version
-		}
-		// v6+ style: name@version
-		if atIdx := strings.LastIndex(key, "@"); atIdx > 0 {
-			name = key[:atIdx]
-			version = key[atIdx+1:]
-			if parenIdx := strings.Index(version, "("); parenIdx > 0 {
-				version = version[:parenIdx]
-			}
-			return name, version
-		}
+	} else if name, version, ok := splitPnpmNameVersion(key); ok {
+		return name, version
 	}
 
 	return "", ""
+}
+
+// splitPnpmNameVersion splits name@version (v6+) or name/version (v5), whichever separator comes first.
+func splitPnpmNameVersion(key string) (name, version string, ok bool) {
+	atIdx := strings.IndexByte(key, '@')
+	slashIdx := strings.IndexByte(key, '/')
+	// A v6+ version may be a URL or path that contains /.
+	if atIdx > 0 && (slashIdx < 0 || atIdx < slashIdx) {
+		return key[:atIdx], key[atIdx+1:], true
+	}
+	if slashIdx > 0 {
+		return key[:slashIdx], trimPnpmPeerSuffix(key[slashIdx+1:]), true
+	}
+	return "", "", false
+}
+
+// trimPnpmPeerSuffix drops the peer suffix of v5 keys (1.0.0_peer@1) and shrinkwrap keys (1.0.0/peer@1).
+func trimPnpmPeerSuffix(version string) string {
+	if idx := strings.IndexAny(version, "_/"); idx > 0 {
+		return version[:idx]
+	}
+	return version
+}
+
+// Decode only importer groups. Packages and snapshots stay in the line scanner.
+func pnpmRequests(text string, packages map[string]int, deps []core.Dependency) {
+	var block strings.Builder
+	keep := false
+	core.ForEachLine(text, func(line string) bool {
+		if isTopLevelKey(line) && !core.IsYAMLComment(line) && strings.TrimSpace(line) != "" {
+			key, _, _ := strings.Cut(line, ":")
+			switch key {
+			case "importers", "dependencies", "devDependencies", "optionalDependencies":
+				keep = true
+			case "packages", "snapshots":
+				return false
+			default:
+				keep = false
+			}
+		}
+		if keep {
+			block.WriteString(line)
+			block.WriteByte('\n')
+		}
+		return true
+	})
+	var document yaml.Node
+	if block.Len() == 0 || yaml.Unmarshal([]byte(block.String()), &document) != nil {
+		return
+	}
+	root := yamlMapping(&document)
+	importers := yamlValue(root, "importers")
+	if importers == nil {
+		addPnpmRequests(packages, deps, ".", root)
+		return
+	}
+	if importers.Kind != yaml.MappingNode {
+		return
+	}
+	for i := 0; i < len(importers.Content); i += 2 {
+		addPnpmRequests(packages, deps, yamlScalar(importers.Content[i]), importers.Content[i+1])
+	}
+}
+
+func addPnpmRequests(packages map[string]int, deps []core.Dependency, importer string, groups *yaml.Node) {
+	if importer == "" || groups == nil || groups.Kind != yaml.MappingNode {
+		return
+	}
+	for j := 0; j < len(groups.Content); j += 2 {
+		groupName := yamlScalar(groups.Content[j])
+		var scope core.Scope
+		switch groupName {
+		case "dependencies":
+			scope = core.Runtime
+		case "devDependencies":
+			scope = core.Development
+		case "optionalDependencies":
+			scope = core.Optional
+		default:
+			continue
+		}
+		group := groups.Content[j+1]
+		if group.Kind != yaml.MappingNode {
+			continue
+		}
+		prefix := "importers/" + url.PathEscape(importer) + "/" + groupName + "/"
+		for i := 0; i < len(group.Content); i += 2 {
+			name := yamlScalar(group.Content[i])
+			entry := group.Content[i+1]
+			spec := yamlValue(entry, "specifier")
+			selected := yamlValue(entry, "version")
+			constraint, version := yamlScalar(spec), yamlScalar(selected)
+			if name == "" || constraint == "" || version == "" || spec.Tag == "!!null" || selected.Tag == "!!null" {
+				continue
+			}
+			index, ok := pnpmPackageIndex(packages, name+"@"+version)
+			if !ok {
+				// Catalog aliases carry the resolved name only in the version.
+				index, ok = pnpmPackageIndex(packages, strings.TrimPrefix(version, "/"))
+			}
+			if ok {
+				deps[index].Requests = append(deps[index].Requests, core.DependencyRequest{
+					Name: name, Constraint: constraint, Importer: importer, Scope: scope, Location: prefix + url.PathEscape(name),
+				})
+			}
+		}
+	}
+}
+
+func pnpmPackageIndex(packages map[string]int, key string) (int, bool) {
+	index, ok := packages[key]
+	if !ok {
+		// v9 stores peer contexts on snapshots, v6 on package keys.
+		if base, _, found := strings.Cut(key, "("); found {
+			index, ok = packages[base]
+		}
+	}
+	return index, ok
 }

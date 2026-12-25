@@ -1,7 +1,7 @@
 // Package core provides shared types and the parser registry.
 package core
 
-// Kind distinguishes manifest, lockfile, supplement, and vendor records.
+// Kind distinguishes manifest, lockfile, supplement, vendor and config records.
 type Kind string
 
 const (
@@ -9,6 +9,9 @@ const (
 	Lockfile   Kind = "lockfile"
 	Supplement Kind = "supplement"
 	Vendor     Kind = "vendor"
+	// Config is package manager configuration, such as registry settings,
+	// that declares no dependencies.
+	Config Kind = "config"
 )
 
 // Scope indicates when a dependency is required.
@@ -53,6 +56,46 @@ type Publication struct {
 	Provenance *bool
 }
 
+// Metadata holds descriptive package fields as written in the manifest. A nil
+// pointer or slice means the field is absent; a pointer to "" or an empty
+// Keywords slice means it is declared empty. Links is nil when no URL is
+// declared.
+type Metadata struct {
+	// Summary is a short one-line description, when the format keeps it
+	// separate from Description.
+	Summary     *string
+	Description *string
+	// DescriptionContentType is the declared media type of Description,
+	// such as "text/markdown".
+	DescriptionContentType *string
+	Keywords               []string
+	Homepage               *string
+	// Links holds other declared URLs, labelled with the format's own term.
+	Links []Link
+	// Readme is a declared README path. It is a reference and is not read.
+	Readme *string
+}
+
+// Link is a declared URL with the label the manifest gives it.
+type Link struct {
+	Label string
+	URL   string
+}
+
+// DependencyRequest records a constraint explicitly resolved to a lockfile entry.
+type DependencyRequest struct {
+	// Name is the requested name, which may be an alias.
+	Name string
+	// Constraint is the original version specifier.
+	Constraint string
+	// Importer is the project path as written in the lockfile.
+	Importer string
+	// Scope is the importer's dependency group.
+	Scope Scope
+	// Location identifies the request within the lockfile.
+	Location string
+}
+
 // Dependency represents a parsed dependency from a manifest or lockfile.
 type Dependency struct {
 	Name    string
@@ -66,7 +109,12 @@ type Dependency struct {
 	// source records them separately. It is optional and independent of
 	// Integrity. Parse orders the records and drops exact duplicates.
 	Artifacts []ArtifactIntegrity `json:",omitempty"`
-	Direct    bool
+	// Requests lists explicit constraints selecting this record in source order.
+	Requests []DependencyRequest `json:",omitempty"`
+	Direct   bool
+	// DirectKnown reports whether the source establishes directness. When
+	// false, Direct retains its legacy value and may be a parser default.
+	DirectKnown bool `json:",omitempty"`
 	// PURL identifies the package. Parse preserves a parser-supplied value and
 	// otherwise builds it from Ecosystem, Name and, for lockfiles and
 	// supplements, Version.
@@ -85,6 +133,12 @@ type Dependency struct {
 	// It is intentionally separate from RegistryURL because paths and Git
 	// repositories are not package registries.
 	Source Source
+	// Extras lists the optional features requested with the dependency as
+	// written, such as "socks" in requests[socks].
+	Extras []string `json:",omitempty"`
+	// Marker is the environment marker that conditions the dependency as
+	// written, such as "python_version < '3.12'". It is not evaluated.
+	Marker string `json:",omitempty"`
 }
 
 // ArtifactIntegrity is a verification value for one file of a dependency's
@@ -101,6 +155,20 @@ type ArtifactIntegrity struct {
 	Digest string
 }
 
+// Registry records configuration that directs a package manager to a package
+// registry. URL never carries credentials.
+type Registry struct {
+	URL string
+	// Scope limits the entry to a package scope or source, such as an npm
+	// scope or the Cargo source being replaced. Empty applies to every package.
+	Scope string
+	// Replaces reports whether the registry is used instead of the default for
+	// its scope rather than searched in addition to it.
+	Replaces bool
+	// File is the filename passed to Parse.
+	File string
+}
+
 // Replacement records a directive that substitutes the package or source used
 // for another package, without applying it. Location is ecosystem-specific and
 // should be treated as an opaque identity.
@@ -110,7 +178,9 @@ type Replacement struct {
 	ReplacementName    string
 	ReplacementVersion string
 	Source             Source
-	Location           string
+	// Patch is a patch file applied to the package, as written.
+	Patch    string
+	Location string
 }
 
 // Declaration is a dependency-like reference at a stable logical location
@@ -137,6 +207,48 @@ type Declaration struct {
 	NoPURL   bool
 	Location string
 	Source   Source
+	// Extras lists the optional features requested with the declaration as
+	// written.
+	Extras []string `json:",omitempty"`
+	// Marker is the environment marker that conditions the declaration as
+	// written. It is not evaluated.
+	Marker string `json:",omitempty"`
+	// Requirement is the original requirement text, when the format writes
+	// the declaration as one string, such as a PEP 508 requirement.
+	Requirement string `json:",omitempty"`
+}
+
+// RequirementKind identifies the role of a declared constraint.
+type RequirementKind string
+
+const (
+	RequirementRuntime        RequirementKind = "runtime"
+	RequirementToolchain      RequirementKind = "toolchain"
+	RequirementPackageManager RequirementKind = "package-manager"
+	RequirementEdition        RequirementKind = "edition"
+)
+
+// Requirement describes a constraint declared by a package, independent of dependencies.
+type Requirement struct {
+	Kind       RequirementKind
+	Name       string
+	Constraint string
+}
+
+// ExtractionStatus describes whether a parser could extract its recognized
+// dependency declarations. It does not describe evaluated build-time behavior.
+type ExtractionStatus string
+
+const (
+	ExtractionUnspecified ExtractionStatus = ""
+	ExtractionComplete    ExtractionStatus = "complete"
+	ExtractionPartial     ExtractionStatus = "partial"
+)
+
+// Diagnostic describes a problem encountered during partial extraction.
+type Diagnostic struct {
+	Location string
+	Message  string
 }
 
 // Result is the output of a single parser.
@@ -152,6 +264,8 @@ type Result struct {
 	Licenses []string
 	// LicenseFile is a manifest-relative path to a declared license file.
 	LicenseFile string
+	// Requirements lists declared constraints in source form, including explicit empty strings.
+	Requirements []Requirement
 	// Digest is a file-level verification value whose meaning is defined by
 	// the manifest format. It does not apply to individual dependencies.
 	Digest       string
@@ -159,6 +273,8 @@ type Result struct {
 	Declarations []Declaration
 	// Replacements holds replace or override directives in source order.
 	Replacements []Replacement
+	// Registries holds registry redirection configuration in source order.
+	Registries []Registry
 	// Sources preserves manifest-level source declarations in source order.
 	// These entries are configuration, not evidence that any dependency was
 	// resolved from a particular source.
@@ -167,6 +283,12 @@ type Result struct {
 	Scripts map[string][]string
 	// Publication holds settings that affect publishing this package.
 	Publication Publication
+	// Metadata holds descriptive package fields.
+	Metadata Metadata
+	// ExtractionStatus is unspecified for parsers not reporting completeness.
+	ExtractionStatus ExtractionStatus `json:",omitempty"`
+	// Diagnostics reports incomplete extraction.
+	Diagnostics []Diagnostic
 }
 
 // Parser is the interface implemented by all manifest parsers.

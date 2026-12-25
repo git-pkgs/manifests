@@ -39,6 +39,7 @@ func main() {
 
 | Ecosystem | Manifests | Lockfiles |
 |-----------|-----------|-----------|
+| alire | alire.toml | |
 | alpine | APKBUILD | |
 | apm | apm.yml | apm.lock.yaml, apm.lock |
 | arch | PKGBUILD | |
@@ -46,10 +47,11 @@ func main() {
 | bazel | MODULE.bazel | |
 | bower | bower.json | |
 | brew | Brewfile | Brewfile.lock.json |
+| buf | buf.yaml | buf.lock |
 | cargo | Cargo.toml | Cargo.lock |
 | carthage | Cartfile, Cartfile.private | Cartfile.resolved |
-| chef | metadata.rb, metadata.json, Berksfile | |
-| clojars | project.clj | |
+| chef | metadata.rb, metadata.json, Berksfile, Policyfile.rb | Berksfile.lock, Policyfile.lock.json |
+| clojars | project.clj, deps.edn, bb.edn | |
 | cocoapods | Podfile, *.podspec | Podfile.lock |
 | composer | composer.json | composer.lock |
 | conan | conanfile.txt, conanfile.py | conan.lock |
@@ -63,35 +65,63 @@ func main() {
 | elm | elm.json, elm-package.json | |
 | gem | Gemfile, gems.rb, *.gemspec | Gemfile.lock, gems.locked |
 | git | .gitmodules | |
-| github-actions | .github/workflows/*.yml, .github/workflows/*.yaml | .github/workflows/actions.lock |
-| golang | go.mod, Godeps, glide.yaml, Gopkg.toml | Godeps.json, glide.lock, Gopkg.lock, vendor.json, go-resolved-dependencies.json, vendor/manifest, go.graph |
+| github-actions | .github/workflows/*.yml, .github/workflows/*.yaml, action.yml, action.yaml | .github/workflows/actions.lock |
+| golang | go.mod, Godeps, glide.yaml, Gopkg.toml | Godeps.json, glide.lock, Gopkg.lock, vendor.json, go-resolved-dependencies.json, vendor/manifest, go.graph, go.mod.graph, go.modgraph |
 | guix | manifest.scm, *-manifest.scm | |
-| hackage | *.cabal | stack.yaml.lock, cabal.config, cabal.project.freeze |
+| hackage | *.cabal, stack.yaml, cabal.project | stack.yaml.lock, cabal.config, cabal.project.freeze |
 | haxelib | haxelib.json | |
 | helm | Chart.yaml, requirements.yaml | Chart.lock, requirements.lock |
-| hex | mix.exs, gleam.toml | mix.lock, rebar.lock |
+| hex | mix.exs, gleam.toml, rebar.config, *.app.src | mix.lock, rebar.lock |
 | ips | *.p5m | |
 | julia | Project.toml, REQUIRE | Manifest.toml |
 | lean | lakefile.toml, lakefile.lean | lake-manifest.json |
 | luarocks | *.rockspec | |
-| maven | pom.xml, ivy.xml, build.gradle, build.gradle.kts, build.sbt | gradle.lockfile, gradle-dependencies-q.txt, maven-resolved-dependencies.txt, maven.graph.json, verification-metadata.xml, dependencies.lock, gradle-html-dependency-report.js, dependencies-*.dot, *-compile.xml, *-test.xml, *-runtime.xml, *-provided.xml |
+| maven | pom.xml, ivy.xml, build.gradle, build.gradle.kts, build.sbt, *.pom, dependencies.properties (*-dependencies.properties), libs.versions.toml (*.versions.toml), *-<version>.module (build/publications/*/module.json) | gradle.lockfile, gradle-dependencies-q.txt, maven-resolved-dependencies.txt, maven.graph.json, verification-metadata.xml, dependencies.lock, gradle-html-dependency-report.js, dependencies-*.dot, *-compile.xml, *-test.xml, *-runtime.xml, *-provided.xml |
 | nimble | *.nimble | |
 | nix | flake.nix | flake.lock, sources.json |
 | pre-commit | .pre-commit-config.yaml, prek.toml | |
-| npm | package.json | package-lock.json, npm-shrinkwrap.json, yarn.lock, pnpm-lock.yaml, bun.lock, npm-ls.json |
+| npm | package.json | package-lock.json, npm-shrinkwrap.json, yarn.lock, .pnp.cjs, .pnp.js, .pnp.data.json, pnpm-lock.yaml, shrinkwrap.yaml, bun.lock, bun.lockb, npm-ls.json |
 | nuget | *.csproj, *.vbproj, *.fsproj, *.nuspec, packages.config, Directory.Packages.props, Project.json | packages.lock.json, paket.lock, project.assets.json, *.deps.json, Project.lock.json |
 | opam | opam, *.opam | |
 | pub | pubspec.yaml | pubspec.lock |
-| pypi | requirements.txt, Pipfile, pyproject.toml, setup.py, setup.cfg | Pipfile.lock, poetry.lock, pdm.lock, uv.lock, pip-dependency-graph.json, pip-resolved-dependencies.txt, pylock.toml |
+| pypi | requirements.txt, *requirements*.in, requirements/**/*.in, Pipfile, pyproject.toml, setup.py, setup.cfg | Pipfile.lock, poetry.lock, pdm.lock, uv.lock, pip-dependency-graph.json, pip-resolved-dependencies.txt, pylock.toml, pylock.*.toml, pip-inspect.deplock |
 | rpm | *.spec | |
 | swift | Package.swift, Package@swift-*.swift | Package.resolved |
 | vagrant | Vagrantfile | |
-| vcpkg | vcpkg.json | |
+| vcpkg | vcpkg.json, ports/*/CONTROL | |
+
+### Julia package URLs
+
+Julia package URLs include the package UUID from `Project.toml` or
+`Manifest.toml`. A project dependency has a versionless PURL, while a
+lockfile dependency includes its resolved version when available. Entries
+without a UUID, including dependencies from legacy `REQUIRE` files, have
+an empty PURL. `Manifest.toml` is read in both formats: `[[deps.Name]]`
+tables (Julia 1.7 and later) and top-level `[[Name]]` tables (Julia 1.6
+and earlier).
+
+### Buf output
+
+For [Buf module configuration](https://buf.build/docs/configuration/v2/buf-yaml/#deps),
+the parser reads only the external modules in `deps`. It does not report the
+workspace's own modules, local paths, plugins or policies. A manifest preserves
+a declared label or commit in `Version`; an unpinned dependency leaves it empty.
+The [lockfile](https://buf.build/docs/configuration/v2/buf-lock/) supplies the
+resolved commit and, when recorded, the opaque module digest in `Integrity`.
+The v1/v1beta1 lock layout records the registry, owner and repository
+separately; v2 records their combined module name. A lockfile without a
+`version` uses the v1beta1 layout; a manifest requires a version.
+
+Modules have build scope. Manifest entries are direct; the lockfile does not
+distinguish direct and transitive dependencies. Entries retain the
+registry-qualified module name in `Name` and `buf` in `Ecosystem`. Their PURL
+is empty because Buf has no registered PURL type.
 
 ### npm workspace links
 
 In v2/v3 `package-lock.json` and `npm-shrinkwrap.json`, linked packages retain
 their literal `resolved` path in `Source` with kind `path`, not in `RegistryURL`.
+Their PURL does not include a `repository_url` qualifier for the local path.
 Their version remains empty when the link entry has no version. Workspace
 target entries are not reported as separate dependencies; packages installed
 under a workspace's `node_modules` directory are still included.
@@ -108,6 +138,101 @@ doesn't match a declared package or local target, every dependency keeps the
 
 `Package.resolved` pins are `Direct: false`, since the file doesn't record which
 pins are direct. A pin with no release version uses its revision as `Version`.
+
+### Haskell project output
+
+`stack.yaml` reports its `extra-deps` as direct runtime dependencies under an
+`extra-deps/<name>` location. A Hackage entry such as `text-2.0.2@sha256:...`
+gives the exact version, plus the sha256 as `Integrity` when present. A string
+without that package identifier form, such as `my-package` or
+`dir3/my-other-package`, is a local path as in Stack. Git, GitHub and archive
+entries plus local paths are source-only entries named by their location with
+`NoPURL` set. Git and GitHub sources keep `commit` in
+`Ref`, while each of several `subdirs` gives its own entry with the subdir in
+`Rel`. The resolver, the project's own `packages` and `flags` are not
+dependencies, so they are not reported.
+
+`cabal.project` reports `extra-packages` as direct dependencies and each
+`source-repository-package` stanza as a source-only entry, keeping `tag` in
+`Ref`, `branch` in `Branch` and each `subdir` in `Rel`. Package archives listed
+by URL under `packages` are source-only entries too. Versioned `constraints`
+are reported with `Direct` unset because they narrow the build plan rather
+than add packages. A `setup.` qualifier gives build scope. Flag, `installed`
+and `source` constraints carry no version and are skipped. Entries inside
+`if`, `elif` and `else` blocks keep the condition in `Marker`, for example
+`!(os(windows)) && impl(ghc >= 9.6)`, without evaluating it.
+
+### Clojure deps.edn output
+
+`deps.edn` and babashka's `bb.edn` are read as EDN, so comments, commas,
+`#_` discards, tagged literals and metadata are handled. Values nested more
+than 100 levels deep are a parse error. Top-level `:deps` are runtime
+dependencies under a `deps/<lib>` location. In `:aliases`, the `:extra-deps`,
+`:replace-deps` and `:deps` of each alias are reported under
+`aliases/<alias>/<key>/<lib>`. An alias whose name contains `test` gives test
+scope, `build` gives build scope and any other alias gives development scope.
+`:override-deps` and `:default-deps` only adjust versions, so they are not
+reported.
+
+A `:mvn/version` coordinate keeps its version. A `$classifier` suffix on the
+lib is dropped from `Name`, while the location keeps it. Git coordinates use
+the `git` source kind with `:git/sha` (or the older `:sha`) in `Ref`,
+`:git/tag` in `Tag` and `:deps/root` in `Rel`. When `:git/url` is absent, the
+URL is inferred from an `io.github`, `io.gitlab`, `io.bitbucket`,
+`org.codeberg` or `ht.sr` lib (and their `com.`, `org.` and `page.` forms) as
+tools.deps does. Namespaced maps
+such as `#:mvn{:version "1.11.1"}` are read with their keys qualified, so they
+behave like the long form. `:local/root` uses the
+`path` source kind. A coordinate with none of these keys is skipped. In
+`bb.edn`, `:pods` are babashka pods rather than libraries, so they are not
+reported.
+
+### Erlang output
+
+`rebar.config` and `*.app.src` are read as Erlang terms, the way
+`file:consult/1` reads them, so comments, quoted atoms, binaries and maps are
+handled. A file that is not valid term syntax, such as one using macros, is a
+parse error, as is one with terms nested more than 100 levels deep.
+
+`rebar.config` reports top-level `deps` with runtime scope under a
+`deps/<app>` location. `deps` inside `profiles` use test scope for the `test`
+profile, runtime scope for `prod` and development scope for any other profile.
+`plugins` and `project_plugins` use build scope wherever they appear. A version
+string is kept as written, such as `"~> 3.9"`. `{App, {pkg, Name}}` reports the
+Hex package `Name` while the location keeps `App`. Git sources keep a `branch`,
+`tag` or `ref` in `Branch`, `Tag` or `Ref`, while `git_subdir` keeps its
+directory in `Rel`. Other version control sources use the `url` kind. A rebar2
+version regex next to a source, such as `".*"`, is not a version and is dropped.
+
+`*.app.src` sets `Name` and `Version` from the application name and `vsn`, as
+well as `Licenses` from `licenses`. A `vsn` of `git` or a command tuple is not
+a version, so it is left empty. Entries in `applications` and
+`included_applications` are runtime dependencies without versions, while those
+in `optional_applications` have optional scope. Applications that ship with
+Erlang/OTP or Elixir, such as `kernel`, `stdlib` and `logger`, are not packages,
+so they are skipped.
+
+### Bundler lockfile output
+
+Each gem in the `specs` of a `Gemfile.lock` or `gems.locked` is one locked
+file, so platform gems such as `nokogiri (1.16.5-arm64-darwin)` and
+`nokogiri (1.16.5-x86_64-linux)` are separate dependencies. `Version` drops the
+platform, which goes in the PURL's `platform` qualifier instead:
+`pkg:gem/nokogiri@1.16.5?platform=arm64-darwin`. A gem without a platform keeps
+a plain PURL, which names the pure Ruby gem. `CHECKSUMS` entries match by name,
+version and platform, so each file gets its own `Integrity`.
+
+### vcpkg CONTROL output
+
+Classic vcpkg ports declare their dependencies in `ports/<port>/CONTROL`. The
+first paragraph sets the package `Name` from `Source` and `Version` from
+`Version`. Its `Build-Depends` entries are runtime dependencies. Each later
+`Feature` paragraph contributes its `Build-Depends` with optional scope, under a
+`Feature/<feature>/Build-Depends/<name>` location. Requested features such as
+`core` and `ssl` in `curl[core,ssl]` go in `Extras`. A platform qualifier such
+as `(!windows&!osx)` goes in `Marker` without being evaluated. A port enabling
+one of its own features, such as `curl[openssl]` inside the curl port, is not
+reported as a dependency.
 
 ### APM output
 
@@ -149,8 +274,11 @@ replacement can install a different source than the declared repository.
 | package-lock.json | ✓ | ✓ | ✓ | ✓ |
 | npm-shrinkwrap.json | ✓ | ✓ | ✓ | ✓ |
 | yarn.lock | ✓ | ✓ | | |
+| .pnp.cjs, .pnp.js, .pnp.data.json | | | | ✓ |
 | pnpm-lock.yaml | ✓ | ✓ | ✓ | |
+| shrinkwrap.yaml | ✓ | ✓ | ✓ | |
 | bun.lock | ✓ | ✓ | | |
+| bun.lockb | ✓ | ✓ | ✓ | ✓ |
 | npm-ls.json | ✓ | ✓ | ✓ | |
 | deno.lock | | ✓ | | |
 | .github/workflows/actions.lock | | ✓ | | ✓ |
@@ -165,6 +293,8 @@ replacement can install a different source than the declared repository.
 | pdm.lock | | ✓ | ✓ | |
 | uv.lock | ✓ | ✓ | | |
 | pylock.toml | | ✓ | | |
+| pylock.*.toml | | ✓ | | |
+| pip-inspect.deplock | | ✓ | | ✓ |
 | pip-resolved-dependencies.txt | | | | |
 | pip-dependency-graph.json | | | | |
 | composer.lock | ✓ | ✓ | ✓ | |
@@ -190,6 +320,8 @@ replacement can install a different source than the declared repository.
 | go-resolved-dependencies.json | | | ✓ | ✓ |
 | vendor/manifest | | | | |
 | go.graph | | | | ✓ |
+| go.mod.graph | | | | ✓ |
+| go.modgraph | | | | ✓ |
 | Manifest.toml | | | | |
 | gradle.lockfile | | | ✓ | |
 | gradle-dependencies-q.txt | | | ✓ | |
@@ -209,7 +341,27 @@ replacement can install a different source than the declared repository.
 | Package.resolved | | | | |
 | apm.lock.yaml, apm.lock | | ✓ | ✓ | ✓ |
 
+**pnpm shrinkwrap.yaml:** pnpm 1 and 2 wrote their lockfile as `shrinkwrap.yaml` (`shrinkwrapVersion: 3`), which is unrelated to npm's `npm-shrinkwrap.json`. It is read by the `pnpm-lock.yaml` parser. Its package keys can carry peer dependencies as an extra path segment, as in `/acorn-jsx/5.1.0/acorn@6.3.0`, which is dropped from `Version` like the `_peer` suffix of `pnpm-lock.yaml` v5 keys and the `(peer)` suffix of later ones. A git-hosted key such as `github.com/user/repo/<sha>`, in either file, is reported from its `name` and `version` fields, including when the key carries a peer suffix. Its codeload tarball is a `url` `Source` with a `download_url` qualifier, as below. Local packages are skipped, keyed as `file:` and `link:` in pnpm 5 or as `name@file:` and `name@link:` in pnpm 6 and later.
+
+**package-lock.json Git dependencies:** a package installed from Git in `package-lock.json`, `npm-shrinkwrap.json` or `npm-ls.json` is returned with a `git` or `github` `Source`, the repository in `Value`, the resolved commit in `Ref`, and an empty `RegistryURL`. Its PURL has the repository and commit in a `vcs_url` qualifier, as in `pkg:npm/a@1.2.3?vcs_url=git%2Bssh:%2F%2Fgit%40github.com%2Fowner%2Fa.git%40<sha>`, so it differs from the PURL of the registry package with the same name and version. In `lockfileVersion: 1` the lockfile's `version` field stores the commit for a Git entry, so its `Version` is empty. A tarball URL entry in the same lockfile version also has an empty `Version`, with a `url` `Source` and the URL in a `download_url` qualifier. For a package from another registry, the `repository_url` qualifier is the registry the tarball was served from: `https://npm.example.com` for `https://npm.example.com/a/-/a-1.0.0.tgz`, `https://npm.pkg.github.com` for a GitHub Packages URL such as `https://npm.pkg.github.com/download/@owner/a/1.0.0/<sha>`, and `https://npm.jsr.io` for a JSR URL such as `https://npm.jsr.io/~/11/@jsr/std__path/1.0.8.tgz`. Any other `http` or `https` `resolved` URL is a tarball URL entry, with a `url` `Source`, a `download_url` qualifier and an empty `RegistryURL`. Userinfo is removed from `http` and `https` URLs, including `git+https` ones, while a `git+ssh` URL such as `git+ssh://git@github.com/owner/a.git` is returned with `git@`.
+
+**yarn.lock and pnpm-lock.yaml sources:** `yarn.lock` and `pnpm-lock.yaml` entries follow the same rules. In a yarn v1 `resolved` URL the `#` suffix of a tarball is its sha1 checksum and is dropped, while for a Git repository it is the commit. Yarn v1 writes a Git repository over `https` without `git+`, as in `https://github.com/owner/a.git#<sha>`, so there an `http` or `https` URL ending in `.git` is reported as `git+https://github.com/owner/a.git`. A pnpm `resolution` with `commit` and `repo` and a Yarn 2+ `#commit=` resolution are always Git, so any `http` or `https` repository gets `git+`, including a bare project path such as `https://git.example.com/group/proj`. Yarn 2 and later read the `resolution` field: `name@<repository>#commit=<sha>` is a Git entry and `name@https://...` is a tarball, while `npm:`, `workspace:` and `patch:` locators keep an empty `RegistryURL`. pnpm Git entries come from a `resolution` with `commit` and `repo`, inline or as a block. pnpm's scp-style `git@github.com:owner/a.git` and an `ssh://git@github.com/owner/a.git` URL in either lockfile are reported as `git+ssh://git@github.com/owner/a.git`. A pnpm entry keyed by a Git or tarball URL, such as `a@git+ssh://git@github.com/owner/a.git#<sha>`, takes `Version` from its `version` field, which pnpm writes only when the package sets one. Without it `Version` is empty, like a `lockfileVersion: 1` Git entry in `package-lock.json`. Any other key keeps its own version. Tarballs from `registry.yarnpkg.com` keep it as their `repository_url`, since only `registry.npmjs.org` is the default npm registry for PURLs.
+
+**Yarn Plug'n'Play:** `.pnp.cjs` (Yarn 3 and later), `.pnp.js` (Yarn 2) and `.pnp.data.json` (written when `pnpEnableInlining` is false) are read from their `packageRegistryData`. Each package is reported once, with `virtual:` peer dependency instances merged into the package they wrap and a `patch:` package reported at the version it patches. Packages a workspace depends on are `Direct`. Git packages carry a `git` `Source` with the commit as `Ref` and tarball URLs a `url` `Source`, both without a `Version`, since the file does not record one. Workspaces and local `link:`, `portal:`, `file:` and `exec:` packages are skipped. The file records no scope or integrity.
+
+**bun.lockb:** the binary lockfile Bun wrote before `bun.lock` is read directly, without running Bun. Only format 2 is accepted, which is the only one Bun 1.x reads. Registry packages carry their version, tarball URL and integrity. GitHub, Git and tarball URL packages carry a `Source` with the resolved commit or URL and no `Version`. Packages the root or a workspace depends on are `Direct`. Scope comes from the paths that reach a package from a workspace: `runtime` when one avoids dev and optional edges, `optional` when one avoids dev edges and `development` otherwise. The root, workspaces and local `file:` and `link:` packages are skipped.
+
 **Supplement files:** go.sum is parsed as a supplement rather than a lockfile. It provides integrity hashes that can be matched against go.mod dependencies by name and version, but it doesn't represent a standalone dependency tree.
+
+**Config files:** package manager configuration that redirects installs to another registry is parsed with kind `config` and fills `Registries` instead of `Dependencies`. `.npmrc` is a config file too and still reports `Publication.Provenance`.
+
+| File | Ecosystem | Entries |
+|------|-----------|---------|
+| `.npmrc` | npm | `registry`, `@scope:registry` |
+| `.yarnrc.yml` | npm | `npmRegistryServer`, `npmScopes.<scope>.npmRegistryServer` |
+| `pip.conf`, `pip.ini` | pypi | `index-url` (replaces), `extra-index-url` (supplements) |
+| `.cargo/config.toml`, `.cargo/config` | cargo | `[source.<name>]` `replace-with` chains ending at a `registry` or at a `[registries.<name>]` `index` |
+| `.bundle/config` | gem | `BUNDLE_MIRROR__<source>` and `BUNDLE_MIRROR__ALL` |
 
 ## API
 
@@ -218,8 +370,25 @@ replacement can install a different source than the declared repository.
 Parses a manifest or lockfile and returns extracted dependencies.
 
 ```go
-func Parse(filename string, content []byte) (*ParseResult, error)
+func Parse(filename string, content []byte, opts ...Options) (*ParseResult, error)
 ```
+
+By default parsing reads only the supplied content. Pass `Options{FSRoot: root}`
+with an absolute or working-directory-relative filename to allow Maven parent
+POMs and setuptools file-backed dependencies within that directory. Setuptools
+reads at most 64 files and 4 MiB across declared dynamic groups using `os.Root`.
+No Python code runs. Check each diagnostic's `Location` and `Message` for
+incomplete extraction. Valid declarations are still returned.
+
+`ParseResult.Requirements` contains declared constraints, separate from dependencies.
+Each `Requirement` has a `Kind` (runtime, toolchain, package-manager or edition), a
+`Name` and a `Constraint`. Multiple Ruby constraints are joined with `, `. An
+explicitly empty constraint has an entry, while a missing declaration has none.
+
+The parsers read npm `engines` and `packageManager`, Go `go` and `toolchain`,
+Python `requires-python` and `python_requires`, Cargo `rust-version` (runtime) and `edition`,
+and Ruby `required_ruby_version`. For example, `pnpm@9.1.0` gives name `pnpm`
+and constraint `9.1.0`. Go toolchain values keep their `go` prefix.
 
 ### Identify
 
@@ -248,7 +417,9 @@ func Ecosystems() []string
 ### DiscoverManifests
 
 Discovers root manifests, GitHub Actions workflows, and declared Cargo, Go,
-npm/Yarn, and pnpm workspace members. Discovery is repository-aware while
+npm/Yarn, and pnpm workspace members. Root config files, including
+`.cargo/config.toml`, `.cargo/config` and `.bundle/config`, are reported with
+kind `config`. Discovery is repository-aware while
 `Parse` remains a pure single-file operation.
 
 ```go
@@ -298,14 +469,33 @@ type Dependency struct {
     Scope       Scope               // runtime, development, test, build, optional
     Integrity   string              // Opaque verification value, when available
     Artifacts   []ArtifactIntegrity // Per-file verification values, when recorded
+    Requests    []DependencyRequest // Explicit constraints selecting this lockfile entry
     Direct      bool                // True if declared directly, false if transitive
+    DirectKnown bool                // Whether the source establishes directness
     PURL        string              // Package URL (pkg:ecosystem/name@version)
     Ecosystem   string              // Ecosystem name, in the same form as ParseResult.Ecosystem
     NoPURL      bool                // Source-only entry with no known package identity
     RegistryURL string              // Source registry URL (if non-default)
     Source      Source              // Explicit Git, path, or ecosystem source override
+    Extras      []string            // Requested optional features, such as Python extras
+    Marker      string              // Environment marker, as written and not evaluated
 }
 ```
+
+When `DirectKnown` is true, `Direct` distinguishes direct from transitive
+dependencies. Elm, go.mod, Go module graphs and resolved dependencies, pip
+inspect, npm package locks, Yarn PnP, Bun binary locks, APM, Bundler, CocoaPods,
+GitHub Actions locks, Gradle dependency locks, Lake, NuGet and Pub can report
+this relationship. Without that evidence (for example, in go.sum or Swift
+Package.resolved), `DirectKnown` is false and `Direct` retains its previous value.
+
+For pnpm v6 and v9 lockfiles, `Requests` records each importer entry with an explicit
+`specifier` and matching resolved package key. Each request keeps its original
+`Name` (including aliases), `Constraint`, `Scope`, `Importer` and opaque
+`Location` in source order. Top-level v6 groups use importer `.`.
+Different importers can select the same `Version` with different constraints.
+Missing request metadata leaves the slice nil. This does not add entries to
+`Declarations` or change dependency ordering.
 
 `Integrity` is an opaque verification value derived from the source file. The
 digest encoding remains ecosystem-specific, and parsers may add an algorithm
@@ -366,17 +556,53 @@ identity.
 
 ```go
 type Declaration struct {
-    Name      string // Package name
-    Version   string // Version requirement as written in the manifest
-    Scope     Scope  // runtime, development, test, build, optional
-    Direct    bool   // Direct rather than generated or transitive
-    PURL      string // Versionless Package URL
-    Ecosystem string // Ecosystem name, in the same form as ParseResult.Ecosystem
-    NoPURL    bool   // Source-only entry with no known package identity
-    Location  string // Opaque parser-defined identity within the manifest
-    Source    Source // Explicit source override as written
+    Name        string   // Package name
+    Version     string   // Version requirement as written in the manifest
+    Scope       Scope    // runtime, development, test, build, optional
+    Direct      bool     // Direct rather than generated or transitive
+    PURL        string   // Versionless Package URL
+    Ecosystem   string   // Ecosystem name, in the same form as ParseResult.Ecosystem
+    NoPURL      bool     // Source-only entry with no known package identity
+    Location    string   // Opaque parser-defined identity within the manifest
+    Source      Source   // Explicit source override as written
+    Extras      []string // Requested optional features, such as Python extras
+    Marker      string   // Environment marker, as written and not evaluated
+    Requirement string   // Original requirement text, when written as one string
 }
 ```
+
+Python requirements written as PEP 508 strings keep their extras and
+environment marker. This covers `requirements.txt`, the `[project]`
+dependencies, optional dependencies and `build-system.requires` of
+`pyproject.toml`, `setup.cfg` and `setup.py`. For the requirement below, `Name` is `requests` and `Version` is
+`>=2`, while `Extras` is `["socks"]` and `Marker` is `python_version < '3.12'`:
+
+```text
+requests[socks]>=2; python_version < '3.12'
+```
+
+The formats that report declarations (`requirements.txt` and `pyproject.toml`)
+set the same fields there, with the whole string in `Requirement`. Markers are
+not evaluated, so a package listed twice under different markers gives two
+entries. A direct reference such as `pip @ https://...` has an empty `Version`.
+In `requirements.txt`, per-requirement options such as `--hash` and line
+continuations are not part of the requirement.
+
+`pyproject.toml` reports each `build-system.requires` entry with `build` scope
+and a declaration under `build-system/requires`. The `build-backend` value is
+a module path rather than a package, so it is not recorded.
+
+`*requirements*.in` and `requirements/**/*.in` files are pip-tools inputs and
+use the `requirements.txt` parser, so `-c` and `-r` lines are skipped. Named
+PEP 751 lockfiles such as `pylock.dev.toml` use the `pylock.toml` parser.
+
+`pip-inspect.deplock` is the JSON report of `pip inspect`, as saved by
+DepLock. Each installed distribution is reported with runtime scope while
+`Direct` follows the `requested` flag. Entries without a name are skipped.
+Packages installed from a direct URL keep it as their `Source`: Git checkouts
+use the `git` kind with the commit in `Ref`. Any other `file://` URL, whether
+a local directory or a locally built archive, uses the `path` kind. Remaining
+URLs use the `url` kind. An archive's sha256 becomes `Integrity`.
 
 Declarations preserve source-level references without applying inheritance,
 merging, interpolation, or other effective-model resolution. Consumers can use
@@ -420,6 +646,18 @@ In `deno.json`, remote URL imports use the `url` source kind. Local path and
 by their import map key, with `NoPURL` set. Runtime builtins such as `node:fs`,
 inline `data:` modules and bare values are not reported as dependencies.
 
+In `package.json`, a dependency whose spec installs from outside the npm
+registry is a source-only entry with `NoPURL` set, and its spec stays as
+`Version`. `github:` specs and bare `owner/repo` shorthands use the `github`
+source kind. `git+`, `git://` and `git@` URLs use the `git` kind, as do
+`gitlab:`, `bitbucket:` and `gist:` specs. All of these keep the part after
+`#` in `Ref`. Tarball URLs use the `url` kind. `file:`, `link:` and `portal:`
+specs and relative, absolute or `~/` paths use the `path` kind, and so do
+`workspace:` specs, which link a package from the same workspace. Registry
+ranges, dist-tags, `npm:` aliases and `catalog:` specs keep their npm PURL. `jsr:`
+specs, which pnpm installs from JSR, get the same name, version and `deno` PURL
+as the matching `deno.json` import.
+
 In `renv.lock`, packages installed from a repository use the `registry` source
 kind with the recorded repository name. CRAN packages keep a `cran` PURL, as
 do packages from Posit Package Manager recorded as `RSPM`, `PPM` or `P3M`.
@@ -439,10 +677,74 @@ with no recorded source keep a `cran` PURL.
 Parsers that do not preserve source locations leave `Declarations` empty.
 Declarations are available for `package.json`, Cargo manifests, `go.mod`, Python
 requirements files, `pyproject.toml`, GitHub Actions workflows, `gleam.toml`,
-`pom.xml`, NuGet project and package files, `Directory.Packages.props`, Chef
-manifests, and `Vagrantfile`. The Maven parser includes parents, dependencies,
-dependency management, plugins, plugin dependencies, plugin management, build
-extensions, and their profile-scoped forms.
+`pom.xml`, Gradle version catalogs, Gradle module metadata, Ivy-style
+`dependencies.properties`, NuGet project and package files,
+`Directory.Packages.props`, pnpm catalogs in `pnpm-workspace.yaml`, Chef
+manifests and `Vagrantfile`. The Maven
+parser includes parents, dependencies, dependency management, plugins, plugin
+dependencies, plugin management, build extensions and their profile-scoped
+forms.
+
+Published POMs (`<artifact>-<version>.pom`, as found in a Maven repository or
+next to a vendored jar) are parsed like `pom.xml`, except that the parent is
+never read from disk, even with `FSRoot` set. A published POM's parent lives
+in the repository under its own coordinates, so its default `../pom.xml` is an
+unrelated file. Versions inherited from the parent keep their `${...}` form.
+
+Ivy-style `dependencies.properties` files list Maven coordinates as Java
+properties, either as `name=group:artifact:version` or as
+`group:artifact=version`. A trailing classifier, as in
+`group:artifact:version:classifier`, is dropped from the package. Lines are
+split at the first unescaped `=`, because keys carry `:`. Comments,
+continuation lines and escapes such as `\:` follow `java.util.Properties`.
+A repeated key replaces the earlier value, even when the new value is not a
+coordinate. A ` #` note after a version is
+dropped. Entries that are not coordinates, such as `version.gax=2.31.2`, are
+skipped. Group and artifact must use Maven id characters (`A-Z`, `a-z`,
+`0-9`, `_`, `.`, `-`) and the group needs a letter. A version cannot contain
+`/`, so URLs and times such as `12:30:45` are skipped too. Each entry is a declaration located by its path escaped key. It is
+also a direct dependency, keeping the first version of a package named twice. A
+`<prefix>-dependencies.properties` file takes its scope from the prefix:
+`test` or `tests` is `test`, `dev`, `devel` or `development` is
+`development`, `build` is `build`, `optional` is `optional` and anything
+else is `runtime`.
+
+pnpm catalogs offer a version range that workspace packages opt into with a
+`catalog:` specifier, so each entry is a declaration without a matching
+dependency, like a `PackageVersion` in `Directory.Packages.props`. The default
+`catalog` is located as `catalog/<name>` and each named catalog under
+`catalogs` as `catalogs/<catalog>/<name>`, both path escaped. Ranges are kept
+as written, except that an `npm:` alias reports the real package. A
+`package.json` that uses `catalog:` keeps that specifier as its version, since
+`Parse` reads one file at a time.
+
+Gradle version catalogs (`gradle/libs.versions.toml` and other
+`*.versions.toml` files) work the same way: a build script opts into an entry
+with `libs.<alias>`, so each entry is a declaration without a matching
+dependency. Each `[libraries]` entry is a `runtime` declaration named
+`group:artifact`, located as `libraries/<alias>`. Each `[plugins]` entry is a
+`build` declaration named after its plugin marker artifact,
+`<id>:<id>.gradle.plugin`, located as `plugins/<alias>`. Aliases are path
+escaped. A `version.ref` is resolved from `[versions]`. A rich version reports
+`strictly`, else `require`, else `prefer`, as written. Entries without a
+version, such as those managed by a BOM, have an empty `Version`. `[bundles]`
+only group library aliases and add nothing.
+
+Gradle module metadata (published `<artifact>-<version>.module` files and the
+`build/publications/<name>/module.json` files Gradle generates before
+publishing) reports each variant's `dependencies` as both dependencies and
+declarations. `dependencyConstraints` only take part when something else brings
+the module in, so they are declarations alone. A variant served by another
+module through `available-at` is a declaration of that module. Declarations
+are located as `variants/<variant>/dependencies/<group:module>`,
+`variants/<variant>/dependencyConstraints/<group:module>` and
+`variants/<variant>/available-at/<group:module>`, with requested capabilities
+appended to keep them unique. Versions report `strictly`, else `requires`, else
+`prefers`. Dependencies are merged by name across variants and are `test` only
+when every variant listing them is a `testFixtures` variant. The file's own
+name and version come from `component`, except when `component.url` marks the
+file as one part of a larger component. Published files must have a hyphen
+before the version, which keeps Drupal's PHP `*.module` files out.
 
 ### Replacement
 
@@ -453,6 +755,7 @@ type Replacement struct {
     ReplacementName    string // Package used instead, when the replacement is a package
     ReplacementVersion string // Version of ReplacementName, when given
     Source             Source // Replacement that is not a package, such as a local directory
+    Patch              string // Patch file applied to the package, as written
     Location           string // Opaque parser-defined identity within the manifest
 }
 ```
@@ -465,25 +768,124 @@ only takes effect when that file is the main module, which `Parse` cannot know.
 directory and a `ReplacementName` otherwise. `Declarations` omit modules named
 on the left side of a replace directive.
 
+`package.json` records npm `overrides`, Yarn `resolutions` and the
+`pnpm.overrides` and `pnpm.patchedDependencies` fields, block by block and in
+source order within each block. `pnpm-workspace.yaml` is parsed as an npm
+supplement for the `overrides` and `patchedDependencies` that pnpm 10 keeps
+there, alongside its catalogs. `Name` is the package a key targets: the last package of a nested npm
+override, a Yarn path such as `parent/**/child` or a pnpm chain such as
+`parent>child`. A version range in the key, as in `child@^1`, becomes
+`Version`. A pnpm selector splits at its first `>` that is not a comparison,
+so `parent>foo@>2` targets `foo` at `>2`. Values are kept as written: `npm:`
+aliases become a `ReplacementName`, while a range such as Yarn's `npm:4.17.21`
+stays the `ReplacementVersion` of the same package. Git, GitHub, URL and local
+values become a `Source`, while patch files and Yarn `patch:` descriptors
+become a `Patch`. A patch of the target itself leaves `ReplacementName` empty,
+so it is only set when another package is used instead. Anything else,
+including `$name` references and pnpm's `-`, is the `ReplacementVersion`.
+Nested npm overrides are read 32 objects deep. Deeper objects are skipped.
+
+`Cargo.toml` records `[patch.<source>]` entries, located by source and key,
+and `[replace]` entries, whose package ID spec gives `Name` and `Version`. A
+spec such as `https://github.com/example/foo#1.0.0` takes the name from the
+URL. A `path`, `git` or `registry` key becomes the `Source` while a `version`
+key or a version string becomes the `ReplacementVersion`. Values of any other
+type are skipped.
+
+`pom.xml` and published `.pom` files record a
+`<distributionManagement><relocation>` with the POM's own coordinates as
+`Name` and `Version` and the relocation target as `ReplacementName` and
+`ReplacementVersion`, located as `distributionManagement/relocation`. Parts
+the relocation omits keep the POM's own group, artifact and version, as Maven
+does. Its values are interpolated like the rest of the effective POM,
+including `${project.*}`, `${pom.*}` and properties inherited from a parent
+read under `FSRoot`. Unknown properties stay as written. A relocation that
+names no new coordinates is not recorded.
+
+### Metadata
+
+```go
+type Metadata struct {
+    Summary                *string  // Short description, when kept separate
+    Description            *string  // Description as written
+    DescriptionContentType *string  // Declared media type of Description
+    Keywords               []string // Keywords or tags
+    Homepage               *string  // Declared home page URL
+    Links                  []Link   // Other declared URLs
+    Readme                 *string  // Declared README path, not read
+}
+
+type Link struct {
+    Label string // The format's own term, such as "repository"
+    URL   string // As written
+}
+```
+
+`Metadata` holds descriptive package fields. A nil pointer or slice means the
+field is absent, while a pointer to `""` or an empty `Keywords` slice means the
+manifest declares it empty. `Links` is nil when no URL is declared. A declared
+README stays a path: `Parse` does not read it, even when `FSRoot` is set.
+
+`package.json` fills `Description`, `Keywords` and `Homepage`, with
+`repository`, `bugs` and each `funding` entry as `Links`. A value of an
+unexpected type is treated as absent rather than failing the parse. `.nuspec`
+fills `Summary` and `Description` verbatim, `Keywords` from `tags` split on
+white space, `Homepage` from `projectUrl` plus `Readme` from `readme`, with the
+`repository` URL, `licenseUrl` and `iconUrl` as `Links`.
+`*.app.src` fills `Description` from `description`, with each `links` entry as
+a `Links` item under its own label.
+
+### Registry
+
+```go
+type Registry struct {
+    URL      string // Registry URL, with any userinfo removed
+    Scope    string // npm scope, Cargo source or Bundler source it applies to; empty for every package
+    Replaces bool   // Used instead of the default rather than in addition to it
+    File     string // Filename passed to Parse
+}
+```
+
+These files often hold credentials. `Parse` never returns them: only registry
+keys are read, so token, password and auth keys are skipped. Userinfo is also
+removed from every URL and URL-shaped scope, so a result is safe to log or store.
+Values are literal, so environment references such as `${NPM_REGISTRY}` are
+kept as written. Cargo directory, local registry and git replacements are not
+registries and are omitted; `DiscoverVendors` reports directory sources.
+
 ### ParseResult
 
 ```go
 type ParseResult struct {
-    Ecosystem    string       // npm, gem, pypi, golang, cargo, etc.
-    Kind         Kind         // manifest, lockfile, or supplement
-    Name         string       // the package's own name, when the format declares one
-    Version      string       // the package's own version, when declared
-    Licenses     []string     // raw declared license values
-    LicenseFile  string       // manifest-relative path to a declared license file
-    Digest       string       // file-level verification value, when present
-    Dependencies []Dependency
-    Declarations []Declaration
-    Replacements []Replacement // Replace or override directives, not applied
-    Sources      []Source      // Ordered manifest-level source declarations
-    Scripts      map[string][]string // Hook or task names with ordered commands or paths
-    Publication  Publication   // Package publication settings
+    Ecosystem        string       // npm, gem, pypi, golang, cargo, etc.
+    Kind             Kind         // manifest, lockfile, supplement or config
+    Name             string       // the package's own name, when the format declares one
+    Version          string       // the package's own version, when declared
+    Licenses         []string     // raw declared license values
+    LicenseFile      string       // manifest-relative path to a declared license file
+    Requirements     []Requirement // declared package constraints
+    Digest           string       // file-level verification value, when present
+    Dependencies     []Dependency
+    Declarations     []Declaration
+    Replacements     []Replacement // Replace or override directives, not applied
+    Registries       []Registry    // Registry redirection configuration, without credentials
+    Sources          []Source      // Ordered manifest-level source declarations
+    Scripts          map[string][]string // Hook or task names with ordered commands or paths
+    Publication      Publication   // Package publication settings
+    Metadata         Metadata      // Descriptive package fields
+    ExtractionStatus ExtractionStatus // Optional completeness of static extraction
+    Diagnostics      []Diagnostic  // Location and reason for incomplete extraction
 }
 ```
+
+For recognized `setup.py` calls, `ExtractionStatus` distinguishes a completely
+read set of supported literal dependency declarations (`complete`, which can
+be empty) from declarations that could not all be resolved (`partial`).
+A missing or unrecognized setup call also reports `partial`. Partial results
+include diagnostics and best-effort matches, which may include strings from
+expressions or alternative branches that never run. Other parsers
+leave the status unspecified. This is static analysis, not a guarantee of
+the dependencies a dynamic build will install.
 
 `Name` and `Version` are populated for manifest formats that declare their own package identity (Cargo.toml `[package]`, package.json `"name"`, go.mod `module`, `.gemspec`, and so on). They are empty for lockfiles and for dependency-only files like Gemfile or requirements.txt.
 
@@ -512,6 +914,24 @@ Parsing does not execute scripts, evaluate conditions or follow script paths. Ru
 
 Chef cookbook and Vagrant box PURLs remain empty while `chef` and `vagrant`
 are only candidate Package URL types without accepted name and namespace rules.
+Alire crate PURLs are empty too, because Alire has no registered Package URL
+type.
+
+### Alire manifests
+
+`alire.toml` supplies the crate `name`, `version` and `licenses` (a string or a
+list). Each `depends-on` entry is a direct runtime dependency whose `Version`
+is the range as written (`^1.0.0`, `*`). `depends-on` may be a table or an
+array of tables. An entry under a `case(variable)` key keeps its condition in
+`Marker`, for example `os=linux`; the condition is not evaluated. Keys are
+copied through verbatim: `...` is the default branch, so it gives
+`os=...`, and an alternation such as `homebrew|macports` gives
+`distribution=homebrew|macports`. A `pins` entry with a `path`, or with a
+`url` and optional `commit`, `branch` or `subdir`, is reported as a
+replacement and as the `Source` of a matching dependency, so a registry
+dependency can be told apart from a local or Git override. A pin with only a
+`version` is reported as a replacement with `ReplacementVersion` set and no
+`Source`.
 
 ### Vendor Discovery
 
@@ -546,6 +966,7 @@ const (
     Lockfile   Kind = "lockfile"   // Resolved dependencies with exact versions
     Supplement Kind = "supplement" // Provides extra data (e.g. integrity hashes) for a manifest's dependencies
     Vendor     Kind = "vendor"     // Exact package identity stored under a vendor root
+    Config     Kind = "config"     // Package manager configuration, such as registry settings
 )
 ```
 

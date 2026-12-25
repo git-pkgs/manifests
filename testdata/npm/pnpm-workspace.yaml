@@ -6,8 +6,17 @@ catalog:
   react: ^18.3.1
   react-dom: ^18.3.1
   typescript: ^5.0.0
+  '@types/node': '20.11.5'
+  my-lodash: npm:lodash@^4.17.21
+  unset:
+  nested:
+    not: a-version
 
 catalogs:
   react17:
     react: ^17.0.2
     react-dom: ^17.0.2
+  '@legacy/tools':
+    eslint: ~8.57.0
+  empty: {}
+  broken: not-a-map

@@ -3,9 +3,11 @@ package nuget
 import (
 	"encoding/json"
 	"encoding/xml"
+	"maps"
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/git-pkgs/manifests/internal/core"
@@ -354,9 +356,19 @@ type nuspecParser struct{}
 
 type nuspecPackage struct {
 	Metadata struct {
-		ID           string        `xml:"id"`
-		Version      string        `xml:"version"`
-		License      nuspecLicense `xml:"license"`
+		ID          string        `xml:"id"`
+		Version     string        `xml:"version"`
+		License     nuspecLicense `xml:"license"`
+		Summary     *string       `xml:"summary"`
+		Description *string       `xml:"description"`
+		Tags        *string       `xml:"tags"`
+		ProjectURL  *string       `xml:"projectUrl"`
+		Readme      *string       `xml:"readme"`
+		LicenseURL  string        `xml:"licenseUrl"`
+		IconURL     string        `xml:"iconUrl"`
+		Repository  struct {
+			URL string `xml:"url,attr"`
+		} `xml:"repository"`
 		Dependencies struct {
 			Groups []nuspecDepGroup `xml:"group"`
 			Deps   []nuspecDep      `xml:"dependency"`
@@ -440,6 +452,7 @@ func (p *nuspecParser) Parse(filename string, content []byte) (*core.Result, err
 		Dependencies: deps,
 		Declarations: declarations,
 	}
+	result.Metadata = nuspecMetadata(&pkg)
 	licenseValue := strings.TrimSpace(pkg.Metadata.License.Value)
 	switch strings.ToLower(strings.TrimSpace(pkg.Metadata.License.Type)) {
 	case "expression":
@@ -450,6 +463,39 @@ func (p *nuspecParser) Parse(filename string, content []byte) (*core.Result, err
 		result.LicenseFile = licenseValue
 	}
 	return result, nil
+}
+
+// nuspecMetadata returns the descriptive nuspec fields. Summary and
+// description stay verbatim, while tags are split on white space and URLs and
+// the README path are trimmed.
+func nuspecMetadata(pkg *nuspecPackage) core.Metadata {
+	metadata := core.Metadata{
+		Summary:     pkg.Metadata.Summary,
+		Description: pkg.Metadata.Description,
+		Homepage:    trimmedOptional(pkg.Metadata.ProjectURL),
+		Readme:      trimmedOptional(pkg.Metadata.Readme),
+	}
+	if pkg.Metadata.Tags != nil {
+		metadata.Keywords = append([]string{}, strings.Fields(*pkg.Metadata.Tags)...)
+	}
+	for _, link := range []core.Link{
+		{Label: "repository", URL: pkg.Metadata.Repository.URL},
+		{Label: "licenseUrl", URL: pkg.Metadata.LicenseURL},
+		{Label: "iconUrl", URL: pkg.Metadata.IconURL},
+	} {
+		if link.URL = strings.TrimSpace(link.URL); link.URL != "" {
+			metadata.Links = append(metadata.Links, link)
+		}
+	}
+	return metadata
+}
+
+func trimmedOptional(value *string) *string {
+	if value == nil {
+		return nil
+	}
+	trimmed := strings.TrimSpace(*value)
+	return &trimmed
 }
 
 // packagesConfigParser parses packages.config files.
@@ -525,23 +571,22 @@ func (p *packagesLockParser) Parse(filename string, content []byte) (*core.Resul
 	if capacity > 0 {
 		deps = make([]core.Dependency, 0, capacity)
 	}
-	seen := make(map[string]bool)
+	positions := make(map[string]int)
 
-	for _, framework := range lock.Dependencies {
-		for name, pkg := range framework {
-			if seen[name] {
-				continue
-			}
-			seen[name] = true
+	for _, target := range slices.Sorted(maps.Keys(lock.Dependencies)) {
+		framework := lock.Dependencies[target]
+		for _, name := range slices.Sorted(maps.Keys(framework)) {
+			pkg := framework[name]
 
 			direct := pkg.Type == "Direct"
 
-			deps = append(deps, core.Dependency{
-				Name:      name,
-				Version:   pkg.Resolved,
-				Scope:     core.Runtime,
-				Integrity: nugetSHA512Integrity(pkg.ContentHash),
-				Direct:    direct,
+			deps = core.AppendPreferredDependency(deps, positions, core.Dependency{
+				Name:        name,
+				Version:     pkg.Resolved,
+				Scope:       core.Runtime,
+				Integrity:   nugetSHA512Integrity(pkg.ContentHash),
+				Direct:      direct,
+				DirectKnown: direct || pkg.Type == "Transitive" || pkg.Type == "CentralTransitive",
 			})
 		}
 	}

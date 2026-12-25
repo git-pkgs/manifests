@@ -41,7 +41,7 @@ func ForEachLine(content string, fn func(line string) bool) {
 			line = content[:idx]
 			content = content[idx+1:]
 		}
-		if !fn(line) {
+		if !fn(strings.TrimSuffix(line, "\r")) {
 			return
 		}
 	}
@@ -112,4 +112,68 @@ func ParseDockerImage(image string) (name, version string) {
 
 	// No tag or digest, default to latest
 	return image, "latest"
+}
+
+// WithoutCredentials removes userinfo from an http or https URL, with or
+// without a git+ prefix. The userinfo of an ssh URL starts with its login
+// name, so other schemes keep the name and lose only a password.
+func WithoutCredentials(raw string) string {
+	raw = strings.TrimSpace(raw)
+	scheme, rest, ok := strings.Cut(raw, "://")
+	if !ok {
+		return raw
+	}
+	switch strings.TrimPrefix(strings.ToLower(scheme), "git+") {
+	case "http", "https":
+		return RegistryURL(raw)
+	}
+	authority := rest
+	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
+		authority = rest[:i]
+	}
+	at := strings.LastIndexByte(authority, '@')
+	if at < 0 {
+		return raw
+	}
+	user, _, hasPassword := strings.Cut(authority[:at], ":")
+	if !hasPassword {
+		return raw
+	}
+	return scheme + "://" + user + rest[at:]
+}
+
+// RegistryURL trims raw and removes any userinfo from its authority, so a
+// configured URL can be returned without the credentials it embeds.
+func RegistryURL(raw string) string {
+	raw = strings.TrimSpace(raw)
+	authority := 0
+	if scheme := strings.Index(raw, "://"); scheme >= 0 {
+		authority = scheme + len("://")
+	} else if strings.HasPrefix(raw, "//") {
+		authority = len("//")
+	} else {
+		return raw
+	}
+	end := len(raw)
+	if i := strings.IndexAny(raw[authority:], "/?#"); i >= 0 {
+		end = authority + i
+	}
+	if at := strings.LastIndexByte(raw[authority:end], '@'); at >= 0 {
+		return raw[:authority] + raw[authority+at+1:]
+	}
+	return raw
+}
+
+// AppendPreferredDependency keeps the first entry per package, preferring
+// direct dependencies over transitive ones and known relationships over unknowns.
+func AppendPreferredDependency(deps []Dependency, positions map[string]int, dep Dependency) []Dependency {
+	if i, ok := positions[dep.Name]; ok {
+		prev := deps[i]
+		if !prev.Direct && (dep.Direct || !prev.DirectKnown && dep.DirectKnown) {
+			deps[i] = dep
+		}
+		return deps
+	}
+	positions[dep.Name] = len(deps)
+	return append(deps, dep)
 }

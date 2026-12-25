@@ -1,0 +1,14 @@
+# Example port with wrapped fields
+Source: example
+Version: 2.1.0
+Description: An example port
+  spanning two lines
+Build-Depends: boost-filesystem (!uwp),
+  boost-system (!uwp), fmt,
+  zlib (windows), zlib (linux)
+
+Feature: tests
+Build-Depends: gtest[core,gmock] (!uwp&!arm)
+
+Description: Paragraph without a Feature field
+Build-Depends: ignored

@@ -1,0 +1,2 @@
+# Fixtures are compared byte for byte; Git for Windows checks text out with CRLF.
+testdata/** -text

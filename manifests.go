@@ -37,6 +37,10 @@ type (
 // values cannot be compared with == or used as map keys.
 type Dependency = core.Dependency
 
+// DependencyRequest records the name, constraint and source location of a
+// request that explicitly selected a lockfile dependency.
+type DependencyRequest = core.DependencyRequest
+
 // ArtifactIntegrity is a verification value for one file of a dependency's
 // package version, such as its package archive or its manifest.
 type ArtifactIntegrity = core.ArtifactIntegrity
@@ -46,6 +50,11 @@ type ArtifactIntegrity = core.ArtifactIntegrity
 // Before v1, callers constructing values should use keyed fields so additive
 // metadata fields remain source-compatible.
 type Declaration = core.Declaration
+
+// Registry records configuration, such as an npm registry or pip index URL,
+// that directs a package manager to a package registry. Credentials are never
+// returned: token keys are skipped and userinfo is removed from URLs.
+type Registry = core.Registry
 
 // Replacement records a directive, such as a go.mod replace, that substitutes
 // the package or source used for another package. Parse does not apply it,
@@ -60,12 +69,20 @@ type Source = core.Source
 // A declaration does not show that a package was published with those settings.
 type Publication = core.Publication
 
+// Metadata holds descriptive package fields as written. Nil means absent and
+// an empty value means declared empty. Parse never reads a declared README.
+type Metadata = core.Metadata
+
+// Link is a declared URL with the label the manifest gives it.
+type Link = core.Link
+
 // Re-export constants.
 const (
 	Manifest   Kind = core.Manifest
 	Lockfile   Kind = core.Lockfile
 	Supplement Kind = core.Supplement
 	Vendor     Kind = core.Vendor
+	Config     Kind = core.Config
 
 	Runtime     Scope = core.Runtime
 	Development Scope = core.Development
@@ -79,6 +96,31 @@ const (
 	SourceGitHub   SourceKind = core.SourceGitHub
 	SourceURL      SourceKind = core.SourceURL
 )
+
+// RequirementKind identifies the role of a declared constraint.
+type RequirementKind = core.RequirementKind
+
+const (
+	RequirementRuntime        = core.RequirementRuntime
+	RequirementToolchain      = core.RequirementToolchain
+	RequirementPackageManager = core.RequirementPackageManager
+	RequirementEdition        = core.RequirementEdition
+)
+
+// Requirement is a declared runtime, toolchain, package manager, or language edition constraint.
+type Requirement = core.Requirement
+
+// ExtractionStatus describes completeness of static dependency extraction.
+type ExtractionStatus = core.ExtractionStatus
+
+const (
+	ExtractionUnspecified = core.ExtractionUnspecified
+	ExtractionComplete    = core.ExtractionComplete
+	ExtractionPartial     = core.ExtractionPartial
+)
+
+// Diagnostic identifies a location and the reason extraction was incomplete.
+type Diagnostic = core.Diagnostic
 
 // ParseResult contains the parsed dependencies from a manifest or lockfile.
 // Before v1, callers constructing values should use keyed fields so additive
@@ -100,6 +142,8 @@ type ParseResult struct {
 	// LicenseFile is a manifest-relative path to a license file when the
 	// format declares one instead of, or as well as, an expression.
 	LicenseFile string
+	// Requirements lists declared constraints in source form, including explicit empty strings.
+	Requirements []Requirement
 	// Digest is a file-level verification value whose meaning is defined by
 	// the manifest format. It does not apply to individual dependencies.
 	Digest       string
@@ -112,6 +156,9 @@ type ParseResult struct {
 	// Dependencies are reported as written, so a caller that knows the
 	// directives apply can substitute them itself.
 	Replacements []Replacement
+	// Registries holds registry redirection configuration from Config files,
+	// in source order.
+	Registries []Registry
 	// Sources preserves manifest-level source declarations in source order.
 	// A source declaration does not imply that any dependency resolved there.
 	Sources []Source
@@ -122,16 +169,20 @@ type ParseResult struct {
 	Scripts map[string][]string
 	// Publication holds settings that affect publishing this package.
 	Publication Publication
+	// Metadata holds descriptive package fields such as the description,
+	// keywords and declared URLs.
+	Metadata Metadata
+	// ExtractionStatus is unspecified for parsers not reporting completeness.
+	ExtractionStatus ExtractionStatus `json:",omitempty"`
+	// Diagnostics reports incomplete extraction.
+	Diagnostics []Diagnostic
 }
 
 // Options configures Parse.
 type Options struct {
-	// FSRoot, when non-empty, allows parsers that consult neighbouring
-	// files on disk (currently only pom.xml, for parent <relativePath>
-	// resolution) to do so within this directory. Paths outside it are
-	// refused. When empty, parsing is a pure function of content and no
-	// filesystem access occurs; this is the safe choice for untrusted
-	// input.
+	// FSRoot confines reads of Maven parent POMs and setuptools requirements.
+	// Pass an absolute or working-directory-relative manifest filename.
+	// Leave empty to parse content without filesystem access.
 	FSRoot string
 }
 
@@ -174,20 +225,38 @@ func Parse(filename string, content []byte, opts ...Options) (*ParseResult, erro
 		declaration.Ecosystem = entryEcosystem(eco, declaration.Ecosystem, declaration.NoPURL)
 	}
 
+	registries := res.Registries[:0]
+	for _, registry := range res.Registries {
+		// Cleaned here so no parser can leak credentials; a scope can be a URL.
+		registry.URL = core.RegistryURL(registry.URL)
+		registry.Scope = core.RegistryURL(registry.Scope)
+		if registry.URL == "" {
+			continue
+		}
+		registry.File = filename
+		registries = append(registries, registry)
+	}
+	res.Registries = registries
+
 	return &ParseResult{
-		Ecosystem:    eco,
-		Kind:         kind,
-		Name:         res.Name,
-		Version:      res.Version,
-		Licenses:     res.Licenses,
-		LicenseFile:  res.LicenseFile,
-		Digest:       res.Digest,
-		Dependencies: res.Dependencies,
-		Declarations: res.Declarations,
-		Replacements: res.Replacements,
-		Sources:      res.Sources,
-		Scripts:      res.Scripts,
-		Publication:  res.Publication,
+		Ecosystem:        eco,
+		Kind:             kind,
+		Name:             res.Name,
+		Version:          res.Version,
+		Licenses:         res.Licenses,
+		LicenseFile:      res.LicenseFile,
+		Requirements:     res.Requirements,
+		Digest:           res.Digest,
+		Dependencies:     res.Dependencies,
+		Declarations:     res.Declarations,
+		Replacements:     res.Replacements,
+		Registries:       res.Registries,
+		Sources:          res.Sources,
+		Scripts:          res.Scripts,
+		Publication:      res.Publication,
+		Metadata:         res.Metadata,
+		ExtractionStatus: res.ExtractionStatus,
+		Diagnostics:      res.Diagnostics,
 	}, nil
 }
 
@@ -250,10 +319,11 @@ func declarationPURL(ecosystem string, declaration core.Declaration) string {
 
 // makePURL creates a Package URL for a dependency.
 func makePURL(ecosystem, name, version, registryURL string) string {
-	// Chef and Vagrant are still candidate PURL types without accepted name or
-	// namespace rules. Keep identities empty instead of inventing mappings that
-	// callers could mistake for standardized PURLs.
-	if ecosystem == "chef" || ecosystem == "vagrant" {
+	// Chef and Vagrant are candidate PURL types without accepted name or
+	// namespace rules, and Alire and Buf have no registered PURL type. A Julia
+	// PURL requires a UUID, which only its parser can supply.
+	switch ecosystem {
+	case "alire", "chef", "vagrant", "buf", "julia":
 		return ""
 	}
 	return purl.BuildPURLString(ecosystem, name, version, registryURL)
