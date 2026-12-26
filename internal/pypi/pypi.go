@@ -712,7 +712,6 @@ type uvLockDistribution struct {
 	Hash     string `toml:"hash"`
 }
 
-// filename returns the distribution's file name, or "" when none is recorded.
 func (d uvLockDistribution) filename() string {
 	if d.Filename != "" {
 		return d.Filename
@@ -729,8 +728,6 @@ func (d uvLockDistribution) filename() string {
 	return location[strings.LastIndex(location, "/")+1:]
 }
 
-// artifacts returns one record for each distribution that has a hash and a
-// file name.
 func (pkg uvLockPackage) artifacts() []core.ArtifactIntegrity {
 	sdist := pkg.Sdist
 	if sdist.URL == "" && sdist.Path == "" {
