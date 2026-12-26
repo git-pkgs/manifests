@@ -70,14 +70,14 @@ func TestPackageJSONDeclarationRanges(t *testing.T) {
 }
 
 func TestPackageJSONRangesCoverLiteralsAsWritten(t *testing.T) {
-	input := `{"dependencies":{"ab":"1.0.0 \"x\"","alias":"npm:real@^2","n":3,"o":{"x":"1"}},"DevDependencies":{"d":"~1"}}`
+	input := `{"dependencies":{"a\u0062":"1.0.0 \"x\"","alias":"npm:real@^2","n":3,"o":{"x":"1"}},"DevDependencies":{"d":"~1"}}`
 	res, err := Parse("package.json", []byte(input))
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	escaped := declarationAt(t, res, "dependencies/ab")
-	if got := slice(t, input, escaped.NameRange); got != `"ab"` {
+	if got := slice(t, input, escaped.NameRange); got != `"a\u0062"` {
 		t.Errorf("escaped key range = %q, want the literal as written", got)
 	}
 	var decoded string

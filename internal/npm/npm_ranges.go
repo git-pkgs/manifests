@@ -122,7 +122,6 @@ func (s *npmRangeScanner) block(group string, ranges map[string]npmDeclarationRa
 	return err == nil
 }
 
-// skipValue reads one whole value.
 func (s *npmRangeScanner) skipValue() bool {
 	token, _, err := s.next()
 	if err != nil {
