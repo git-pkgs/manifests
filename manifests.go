@@ -56,6 +56,9 @@ type Declaration = core.Declaration
 // returned: token keys are skipped and userinfo is removed from URLs.
 type Registry = core.Registry
 
+// SourceRange is a span of bytes in the parsed input: input[Start:End].
+type SourceRange = core.SourceRange
+
 // Replacement records a directive, such as a go.mod replace, that substitutes
 // the package or source used for another package. Parse does not apply it,
 // because whether it takes effect depends on how the manifest is used.
