@@ -94,7 +94,7 @@ func TestEcosystems(t *testing.T) {
 		seen[e] = true
 	}
 
-	for _, want := range []string{"npm", "gem", "cargo", "golang", "pypi", "maven", "chef", "helm", "vagrant"} {
+	for _, want := range []string{"npm", "gem", "cargo", "golang", "pypi", "maven", "chef", "helm", "vagrant", "octave"} {
 		if !slices.Contains(got, want) {
 			t.Errorf("Ecosystems() missing %q", want)
 		}
@@ -1768,5 +1768,60 @@ snapshots:
 	dep := result.Dependencies[0]
 	if dep.Scope != Development || len(dep.Requests) != 1 || dep.Requests[0].Scope != Development {
 		t.Errorf("eslint scope %q, request %+v, want development for both", dep.Scope, dep.Requests)
+	}
+}
+
+func TestOctaveDescriptionThroughParse(t *testing.T) {
+	t.Parallel()
+
+	content, err := os.ReadFile("testdata/octave/statistics.DESCRIPTION")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := Parse("DESCRIPTION", content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Ecosystem != "octave" || result.Kind != Manifest || result.Name != "statistics" {
+		t.Fatalf("got ecosystem %q kind %q name %q", result.Ecosystem, result.Kind, result.Name)
+	}
+	if len(result.Requirements) != 1 || result.Requirements[0].Name != "octave" {
+		t.Errorf("requirements = %+v", result.Requirements)
+	}
+	if len(result.Dependencies) != 1 || result.Dependencies[0].Ecosystem != "octave" || result.Dependencies[0].PURL != "" {
+		t.Errorf("dependencies = %+v, want one octave dependency with no PURL", result.Dependencies)
+	}
+}
+
+func TestIdentifyAllDescriptionIsOnlyCRAN(t *testing.T) {
+	t.Parallel()
+
+	got := IdentifyAll("DESCRIPTION")
+	if len(got) != 1 || got[0].Ecosystem != "cran" {
+		t.Errorf("IdentifyAll(DESCRIPTION) = %+v, want only cran", got)
+	}
+}
+
+func TestRDescriptionIsStillCRAN(t *testing.T) {
+	t.Parallel()
+
+	content, err := os.ReadFile("testdata/cran/DESCRIPTION")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := Parse("DESCRIPTION", content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Ecosystem != "cran" || result.Name != "ggplot2" {
+		t.Fatalf("got ecosystem %q name %q, want cran ggplot2", result.Ecosystem, result.Name)
+	}
+	if len(result.Dependencies) != 26 {
+		t.Fatalf("got %d dependencies, want the 26 internal/cran/cran_test.go expects", len(result.Dependencies))
+	}
+	for _, dependency := range result.Dependencies {
+		if dependency.PURL == "" {
+			t.Errorf("R dependency %s lost its PURL", dependency.Name)
+		}
 	}
 }

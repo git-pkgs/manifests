@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"testing"
 
 	"github.com/git-pkgs/manifests/internal/core"
@@ -87,6 +88,34 @@ func TestPomLicenseFileRejectsUnresolvedProperty(t *testing.T) {
 	}
 	if result.LicenseFile != "" {
 		t.Errorf("LicenseFile = %q, want empty for unresolved property", result.LicenseFile)
+	}
+}
+
+func TestRelativeLicensePath(t *testing.T) {
+	// A volume name only exists on Windows, so "C:LICENSE" is a plain relative file elsewhere.
+	volumeRelative := "C:LICENSE"
+	if runtime.GOOS == "windows" {
+		volumeRelative = ""
+	}
+	for _, tc := range []struct {
+		value string
+		want  string
+	}{
+		{"LICENSE", "LICENSE"},
+		{"docs/LICENSE.txt", "docs/LICENSE.txt"},
+		{" NOTICE ", "NOTICE"},
+		{"/LICENSE", ""},
+		{`\LICENSE`, ""},
+		{"C:LICENSE", volumeRelative},
+		{"//host/LICENSE", ""},
+		{"https://example.org/LICENSE", ""},
+		{"${project.url}/LICENSE", ""},
+		{"README.md", ""},
+		{"", ""},
+	} {
+		if got := relativeLicensePath(tc.value); got != tc.want {
+			t.Errorf("relativeLicensePath(%q) = %q, want %q", tc.value, got, tc.want)
+		}
 	}
 }
 
