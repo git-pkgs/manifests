@@ -2,6 +2,7 @@ package cargo
 
 import (
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -320,70 +321,137 @@ type cargoLockParser struct{}
 
 func (p *cargoLockParser) Parse(filename string, content []byte) (*core.Result, error) {
 	text := string(content)
-	deps := make([]core.Dependency, 0, core.EstimateDeps(len(content)))
-
-	var currentName, currentVersion, currentSource, currentChecksum string
-	inPackage := false
+	var packages []lockPackage
+	var current *lockPackage
+	inDependencies := false
 
 	core.ForEachLine(text, func(line string) bool {
-		// Start of a package block
 		if line == "[[package]]" {
-			// Save previous package if it had a source (not local)
-			if inPackage && currentName != "" && currentSource != "" {
-				integrity := ""
-				if currentChecksum != "" {
-					integrity = "sha256-" + currentChecksum
-				}
-				deps = append(deps, core.Dependency{
-					Name:        currentName,
-					Version:     currentVersion,
-					Scope:       core.Runtime,
-					Integrity:   integrity,
-					Direct:      false,
-					RegistryURL: extractCargoRegistryURL(currentSource),
-				})
-			}
-			currentName = ""
-			currentVersion = ""
-			currentSource = ""
-			currentChecksum = ""
-			inPackage = true
+			packages = append(packages, lockPackage{})
+			current = &packages[len(packages)-1]
+			inDependencies = false
+			return true
+		}
+		if strings.HasPrefix(line, "[") && !inDependencies {
+			// Any other table, such as [[patch.unused]] or [metadata], is not a package.
+			current = nil
+			return true
+		}
+		if current == nil {
 			return true
 		}
 
-		if !inPackage {
+		if inDependencies {
+			trimmed := strings.TrimSpace(line)
+			if strings.HasPrefix(trimmed, "]") {
+				inDependencies = false
+			} else if entry, ok := strings.CutPrefix(trimmed, `"`); ok {
+				if end := strings.IndexByte(entry, '"'); end >= 0 {
+					current.dependencies = append(current.dependencies, entry[:end])
+				}
+			}
 			return true
 		}
 
 		if v, ok := core.ExtractQuotedValue(line, "name = "); ok {
-			currentName = v
+			current.name = v
 		} else if v, ok := core.ExtractQuotedValue(line, "version = "); ok {
-			currentVersion = v
+			current.version = v
 		} else if v, ok := core.ExtractQuotedValue(line, "source = "); ok {
-			currentSource = v
+			current.source = v
 		} else if v, ok := core.ExtractQuotedValue(line, "checksum = "); ok {
-			currentChecksum = v
+			current.checksum = v
+		} else if rest, ok := strings.CutPrefix(line, "dependencies = ["); ok {
+			if !strings.Contains(rest, "]") {
+				inDependencies = true
+			}
 		}
 		return true
 	})
 
-	// Don't forget the last package
-	if inPackage && currentName != "" && currentSource != "" {
+	deps := make([]core.Dependency, 0, core.EstimateDeps(len(content)))
+	for _, pkg := range packages {
+		// Packages without a source are the workspace's own, not dependencies.
+		if pkg.name == "" || pkg.source == "" {
+			continue
+		}
 		integrity := ""
-		if currentChecksum != "" {
-			integrity = "sha256-" + currentChecksum
+		if pkg.checksum != "" {
+			integrity = "sha256-" + pkg.checksum
 		}
 		deps = append(deps, core.Dependency{
-			Name:        currentName,
-			Version:     currentVersion,
+			Name:        pkg.name,
+			Version:     pkg.version,
 			Scope:       core.Runtime,
 			Integrity:   integrity,
 			Direct:      false,
-			RegistryURL: extractCargoRegistryURL(currentSource),
+			RegistryURL: extractCargoRegistryURL(pkg.source),
 		})
 	}
 
-	return &core.Result{Dependencies: deps}, nil
+	edges, diagnostics := lockEdges(packages)
+	return &core.Result{Dependencies: deps, Edges: edges, Diagnostics: diagnostics}, nil
+}
+
+// lockPackage is one [[package]] block of a Cargo.lock.
+type lockPackage struct {
+	name, version, source, checksum string
+	dependencies                    []string
+}
+
+func (p *lockPackage) ref() core.DependencyRef {
+	return core.DependencyRef{Name: p.name, Version: p.version, RegistryURL: extractCargoRegistryURL(p.source)}
+}
+
+// lockEdges resolves each dependency entry to the one package it names. An
+// entry is "name", "name version" or "name version (source)", and Cargo
+// writes the longer forms only where a shorter one would be ambiguous. An
+// entry that matches no package or more than one is left out and reported.
+func lockEdges(packages []lockPackage) ([]core.Edge, []core.Diagnostic) {
+	byName := make(map[string][]*lockPackage, len(packages))
+	for i := range packages {
+		byName[packages[i].name] = append(byName[packages[i].name], &packages[i])
+	}
+
+	var edges []core.Edge
+	var diagnostics []core.Diagnostic
+	for i := range packages {
+		from := &packages[i]
+		if from.name == "" {
+			continue
+		}
+		for _, entry := range from.dependencies {
+			name, version, source := splitLockEntry(entry)
+			var matches []*lockPackage
+			for _, candidate := range byName[name] {
+				if (version == "" || candidate.version == version) && (source == "" || candidate.source == source) {
+					matches = append(matches, candidate)
+				}
+			}
+			if len(matches) != 1 {
+				reason := "matches no package"
+				if len(matches) > 1 {
+					reason = "matches more than one package"
+				}
+				diagnostics = append(diagnostics, core.Diagnostic{
+					Location: from.name + " " + from.version,
+					Message:  "dependency " + strconv.Quote(entry) + " " + reason,
+				})
+				continue
+			}
+			edges = append(edges, core.Edge{From: from.ref(), To: matches[0].ref()})
+		}
+	}
+	return edges, diagnostics
+}
+
+// splitLockEntry splits a Cargo.lock dependency entry into its name, version
+// and source, any of the last two of which may be absent.
+func splitLockEntry(entry string) (name, version, source string) {
+	name, rest, _ := strings.Cut(entry, " ")
+	version, rest, _ = strings.Cut(rest, " ")
+	source = strings.TrimSuffix(strings.TrimPrefix(rest, "("), ")")
+	return name, version, source
 }
 
 // extractCargoRegistryURL extracts the registry URL from Cargo's source field.

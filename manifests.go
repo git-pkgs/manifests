@@ -61,6 +61,12 @@ type Registry = core.Registry
 // because whether it takes effect depends on how the manifest is used.
 type Replacement = core.Replacement
 
+// DependencyRef identifies one resolved package in a lockfile.
+type DependencyRef = core.DependencyRef
+
+// Edge records that one package in a lockfile depends on another.
+type Edge = core.Edge
+
 // Source preserves a literal manifest source declaration. It does not report
 // a resolved package location.
 type Source = core.Source
@@ -156,6 +162,10 @@ type ParseResult struct {
 	// Dependencies are reported as written, so a caller that knows the
 	// directives apply can substitute them itself.
 	Replacements []Replacement
+	// Edges lists which package depends on which, in lockfile order, for
+	// lockfiles that record it. A target that cannot be resolved to exactly
+	// one package is left out and reported in Diagnostics.
+	Edges []Edge
 	// Registries holds registry redirection configuration from Config files,
 	// in source order.
 	Registries []Registry
@@ -250,6 +260,7 @@ func Parse(filename string, content []byte, opts ...Options) (*ParseResult, erro
 		Dependencies:     res.Dependencies,
 		Declarations:     res.Declarations,
 		Replacements:     res.Replacements,
+		Edges:            res.Edges,
 		Registries:       res.Registries,
 		Sources:          res.Sources,
 		Scripts:          res.Scripts,
