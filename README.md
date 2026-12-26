@@ -759,6 +759,13 @@ only takes effect when that file is the main module, which `Parse` cannot know.
 directory and a `ReplacementName` otherwise. `Declarations` omit modules named
 on the left side of a replace directive.
 
+`Declaration.NameRange` and `VersionRange` give the byte offsets of a
+declaration in the input, as `SourceRange{Start, End}` with `End` exclusive, so
+`input[r.Start:r.End]` is the text. For `package.json` they cover the whole
+JSON string literal, quotes included and escapes undecoded; `NameRange` is the
+dependency key even when `Name` is an alias target. Both are nil for formats
+that do not report positions.
+
 `package.json` records npm `overrides`, Yarn `resolutions` and the
 `pnpm.overrides` and `pnpm.patchedDependencies` fields, block by block and in
 source order within each block. `pnpm-workspace.yaml` is parsed as an npm
