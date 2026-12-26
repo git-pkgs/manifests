@@ -61,6 +61,10 @@ type Registry = core.Registry
 // because whether it takes effect depends on how the manifest is used.
 type Replacement = core.Replacement
 
+// Include is a file that a manifest pulls in, such as "-r base.txt" in a pip
+// requirements file. Parse does not read it; DiscoverManifests follows it.
+type Include = core.Include
+
 // Source preserves a literal manifest source declaration. It does not report
 // a resolved package location.
 type Source = core.Source
@@ -159,6 +163,9 @@ type ParseResult struct {
 	// Registries holds registry redirection configuration from Config files,
 	// in source order.
 	Registries []Registry
+	// Includes lists the files the manifest pulls in, in source order. Parse
+	// does not read them, so Dependencies leaves out what they declare.
+	Includes []Include
 	// Sources preserves manifest-level source declarations in source order.
 	// A source declaration does not imply that any dependency resolved there.
 	Sources []Source
@@ -251,6 +258,7 @@ func Parse(filename string, content []byte, opts ...Options) (*ParseResult, erro
 		Declarations:     res.Declarations,
 		Replacements:     res.Replacements,
 		Registries:       res.Registries,
+		Includes:         res.Includes,
 		Sources:          res.Sources,
 		Scripts:          res.Scripts,
 		Publication:      res.Publication,
