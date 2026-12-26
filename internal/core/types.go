@@ -145,7 +145,8 @@ type Dependency struct {
 // package version.
 type ArtifactIntegrity struct {
 	// Artifact names the file the value verifies, using the source format's
-	// own term, such as "toml" or "fpkg" in a Flix packages.lock.
+	// own term, such as "toml" or "fpkg" in a Flix packages.lock, or the file
+	// name of an archive or wheel in a uv.lock.
 	Artifact string
 	// Algorithm is the hash algorithm as named by the source, such as
 	// "sha256". It is empty when the source does not name one.
