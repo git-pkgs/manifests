@@ -413,6 +413,12 @@ npm/Yarn, and pnpm workspace members. Root config files, including
 kind `config`. Discovery is repository-aware while
 `Parse` remains a pure single-file operation.
 
+Files that a pip requirements file includes are found too, whatever their name,
+including nested ones. `IncludedBy` holds the file that names them. A `-r` file
+has kind `manifest`. A `-c` file has kind `supplement`: it limits versions, but
+gives no reason to install the packages it lists. Pass `requirements.txt` as the
+filename to `Parse` when the file's own name is not recognized.
+
 ```go
 reader := manifests.NewFSReader(os.DirFS("."))
 found, warnings := manifests.DiscoverManifests(reader)
@@ -421,8 +427,9 @@ found, warnings := manifests.DiscoverManifests(reader)
 Callers reading historical revisions can implement `RepositoryReader` over a
 Git tree. Paths and glob patterns are rooted, slash-separated repository paths.
 Workspace records set `ParentPath` to the configuration that selected them.
-Warnings report malformed workspace configuration or failed lookups without
-discarding manifests that were discovered successfully.
+Warnings report malformed workspace configuration, failed lookups and includes
+that are missing or outside the repository, without discarding manifests that
+were discovered successfully.
 
 ### DiscoverVendors
 
@@ -860,6 +867,7 @@ type ParseResult struct {
     Declarations     []Declaration
     Replacements     []Replacement // Replace or override directives, not applied
     Registries       []Registry    // Registry redirection configuration, without credentials
+    Includes         []Include     // Files the manifest pulls in, not read
     Sources          []Source      // Ordered manifest-level source declarations
     Scripts          map[string][]string // Hook or task names with ordered commands or paths
     Publication      Publication   // Package publication settings
@@ -879,6 +887,8 @@ leave the status unspecified. This is static analysis, not a guarantee of
 the dependencies a dynamic build will install.
 
 `Name` and `Version` are populated for manifest formats that declare their own package identity (Cargo.toml `[package]`, package.json `"name"`, go.mod `module`, `.gemspec`, and so on). They are empty for lockfiles and for dependency-only files like Gemfile or requirements.txt.
+
+`Includes` lists the files named by `-r` and `-c` in a pip requirements file, as written and relative to the file that names them. `Constraint` is true for `-c`. `Parse` does not read them, so a caller can follow them or let `DiscoverManifests` do it.
 
 `Licenses` contains decoded values as declared by the manifest; it does not normalize them into SPDX expressions. `LicenseFile` is populated when a format explicitly identifies a license file. Both are empty for formats without license metadata.
 

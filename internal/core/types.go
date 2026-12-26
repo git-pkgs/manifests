@@ -251,6 +251,17 @@ type Diagnostic struct {
 	Message  string
 }
 
+// Include is a file that a manifest pulls in, such as "-r base.txt" in a pip
+// requirements file.
+type Include struct {
+	// Path is the file as written. A relative path is relative to the directory
+	// of the manifest that names it. It can be a URL, without its credentials.
+	Path string
+	// Constraint reports that the file only limits the versions of packages
+	// that something else requires, as with pip's -c.
+	Constraint bool
+}
+
 // Result is the output of a single parser.
 type Result struct {
 	// Name is the package's own name as declared in the manifest, when
@@ -275,6 +286,8 @@ type Result struct {
 	Replacements []Replacement
 	// Registries holds registry redirection configuration in source order.
 	Registries []Registry
+	// Includes lists the files the manifest pulls in, in source order.
+	Includes []Include
 	// Sources preserves manifest-level source declarations in source order.
 	// These entries are configuration, not evidence that any dependency was
 	// resolved from a particular source.
@@ -302,6 +315,13 @@ type Parser interface {
 // no filesystem access.
 type FSRootParser interface {
 	ParseInRoot(filename string, content []byte, fsRoot string) (*Result, error)
+}
+
+// IncludeParser is optionally implemented by parsers of formats that can
+// include other files of the same format (e.g. requirements.txt with -r). It
+// lets repository discovery follow the includes.
+type IncludeParser interface {
+	Includes(content []byte) []Include
 }
 
 // ParseError is returned when parsing fails.
