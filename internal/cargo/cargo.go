@@ -326,7 +326,8 @@ func (p *cargoLockParser) Parse(filename string, content []byte) (*core.Result, 
 	inDependencies := false
 
 	core.ForEachLine(text, func(line string) bool {
-		if line == "[[package]]" {
+		// A v1 lockfile writes its root package as [root] instead of [[package]].
+		if line == "[[package]]" || line == "[root]" {
 			packages = append(packages, lockPackage{})
 			current = &packages[len(packages)-1]
 			inDependencies = false
@@ -362,7 +363,11 @@ func (p *cargoLockParser) Parse(filename string, content []byte) (*core.Result, 
 		} else if v, ok := core.ExtractQuotedValue(line, "checksum = "); ok {
 			current.checksum = v
 		} else if rest, ok := strings.CutPrefix(line, "dependencies = ["); ok {
-			if !strings.Contains(rest, "]") {
+			if list, closed := strings.CutSuffix(strings.TrimSpace(rest), "]"); closed {
+				// The whole list is on this line.
+				current.dependencies = append(current.dependencies, quotedEntries(list)...)
+			} else {
+				current.dependencies = append(current.dependencies, quotedEntries(rest)...)
 				inDependencies = true
 			}
 		}
@@ -391,6 +396,23 @@ func (p *cargoLockParser) Parse(filename string, content []byte) (*core.Result, 
 
 	edges, diagnostics := lockEdges(packages)
 	return &core.Result{Dependencies: deps, Edges: edges, Diagnostics: diagnostics}, nil
+}
+
+// quotedEntries returns the double-quoted strings in a comma-separated list.
+func quotedEntries(list string) []string {
+	var entries []string
+	for {
+		_, rest, ok := strings.Cut(list, `"`)
+		if !ok {
+			return entries
+		}
+		entry, after, ok := strings.Cut(rest, `"`)
+		if !ok {
+			return entries
+		}
+		entries = append(entries, entry)
+		list = after
+	}
 }
 
 // lockPackage is one [[package]] block of a Cargo.lock.
@@ -424,7 +446,7 @@ func lockEdges(packages []lockPackage) ([]core.Edge, []core.Diagnostic) {
 			name, version, source := splitLockEntry(entry)
 			var matches []*lockPackage
 			for _, candidate := range byName[name] {
-				if (version == "" || candidate.version == version) && (source == "" || candidate.source == source) {
+				if (version == "" || candidate.version == version) && (source == "" || lockSourceWithoutCommit(candidate.source) == source) {
 					matches = append(matches, candidate)
 				}
 			}
@@ -443,6 +465,13 @@ func lockEdges(packages []lockPackage) ([]core.Edge, []core.Diagnostic) {
 		}
 	}
 	return edges, diagnostics
+}
+
+// lockSourceWithoutCommit drops the #<commit> fragment a git package's source carries and a
+// dependency entry's source leaves out.
+func lockSourceWithoutCommit(source string) string {
+	before, _, _ := strings.Cut(source, "#")
+	return before
 }
 
 // splitLockEntry splits a Cargo.lock dependency entry into its name, version

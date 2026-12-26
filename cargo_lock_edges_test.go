@@ -36,7 +36,7 @@ func TestCargoLockEdgesFixture(t *testing.T) {
 	core03 := DependencyRef{Name: "rand_core", Version: "0.3.1", RegistryURL: cratesIO}
 	core04 := DependencyRef{Name: "rand_core", Version: "0.4.2", RegistryURL: cratesIO}
 	aho := DependencyRef{Name: "aho-corasick", Version: "0.7.18", RegistryURL: cratesIO}
-	memchr := DependencyRef{Name: "memchr", RegistryURL: cratesIO}
+	memchr := DependencyRef{Name: "memchr", Version: "2.5.0", RegistryURL: cratesIO}
 
 	if !hasEdge(res, rand, core03) {
 		t.Errorf("missing rand 0.4.6 -> rand_core 0.3.1 in %+v", res.Edges)
@@ -47,16 +47,9 @@ func TestCargoLockEdgesFixture(t *testing.T) {
 	if hasEdge(res, rand, core04) {
 		t.Errorf("rand must not depend directly on rand_core 0.4.2")
 	}
-	for _, edge := range res.Edges {
-		if edge.From == aho && edge.To.Name == "memchr" {
-			memchr = edge.To
-			if memchr.Version == "" || memchr.RegistryURL != cratesIO {
-				t.Errorf("bare memchr resolved to %+v, want the locked version and source", memchr)
-			}
-			return
-		}
+	if !hasEdge(res, aho, memchr) {
+		t.Errorf("missing aho-corasick -> memchr 2.5.0 in %+v", res.Edges)
 	}
-	t.Errorf("missing aho-corasick -> memchr in %+v", res.Edges)
 }
 
 func TestCargoLockEdgeResolution(t *testing.T) {
@@ -150,6 +143,49 @@ func TestCargoLockEdgeResolution(t *testing.T) {
 			if dep.Name == "b" && dep.Version != "1.0.0" {
 				t.Errorf("patch table overwrote b: %+v", dep)
 			}
+		}
+	})
+
+	t.Run("git source ends at the ref while the package source adds the commit", func(t *testing.T) {
+		git := "git+https://github.com/nix-rust/nix?tag=v0.29.0"
+		sha := "1dad4d8d04a2cd187fae87cb91c4f4e95ff0decd"
+		res := lockEdgesOf(t, header+
+			pkg("git_consumer", "0.1.0", "", "nix 0.29.0 ("+git+")")+
+			pkg("nix", "0.29.0", reg)+
+			pkg("nix", "0.29.0", git+"#"+sha))
+		if len(res.Diagnostics) != 0 {
+			t.Errorf("Diagnostics = %+v, want none", res.Diagnostics)
+		}
+		consumer := DependencyRef{Name: "git_consumer", Version: "0.1.0"}
+		nix := DependencyRef{Name: "nix", Version: "0.29.0", RegistryURL: git + "#" + sha}
+		if !hasEdge(res, consumer, nix) || len(res.Edges) != 1 {
+			t.Errorf("Edges = %+v, want one git_consumer -> the git nix edge", res.Edges)
+		}
+	})
+
+	t.Run("v1 lockfile root package keeps its edges", func(t *testing.T) {
+		res := lockEdgesOf(t, "[root]\nname = \"app\"\nversion = \"0.1.0\"\ndependencies = [\n \"b 1.0.0 (registry+"+cratesIO+")\",\n]\n\n"+
+			"[[package]]\nname = \"b\"\nversion = \"1.0.0\"\nsource = \""+reg+"\"\n")
+		app := DependencyRef{Name: "app", Version: "0.1.0"}
+		b := DependencyRef{Name: "b", Version: "1.0.0", RegistryURL: cratesIO}
+		if !hasEdge(res, app, b) || len(res.Diagnostics) != 0 {
+			t.Errorf("Edges = %+v, Diagnostics = %+v, want app -> b", res.Edges, res.Diagnostics)
+		}
+		for _, dep := range res.Dependencies {
+			if dep.Name == "app" {
+				t.Errorf("root package app listed as a dependency")
+			}
+		}
+	})
+
+	t.Run("one-line dependencies list", func(t *testing.T) {
+		res := lockEdgesOf(t, header+"[[package]]\nname = \"a\"\nversion = \"1.0.0\"\nsource = \""+reg+"\"\ndependencies = [\"b\", \"c 2.0.0 ("+reg+")\"]\n\n"+
+			pkg("b", "1.0.0", reg)+pkg("c", "2.0.0", reg))
+		a := DependencyRef{Name: "a", Version: "1.0.0", RegistryURL: cratesIO}
+		b := DependencyRef{Name: "b", Version: "1.0.0", RegistryURL: cratesIO}
+		c := DependencyRef{Name: "c", Version: "2.0.0", RegistryURL: cratesIO}
+		if !hasEdge(res, a, b) || !hasEdge(res, a, c) || len(res.Edges) != 2 {
+			t.Errorf("Edges = %+v, want a -> b and a -> c", res.Edges)
 		}
 	})
 
