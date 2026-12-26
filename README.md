@@ -76,7 +76,7 @@ func main() {
 | julia | Project.toml, REQUIRE | Manifest.toml |
 | lean | lakefile.toml, lakefile.lean | lake-manifest.json |
 | luarocks | *.rockspec | |
-| maven | pom.xml, ivy.xml, build.gradle, build.gradle.kts, build.sbt, *.pom, dependencies.properties (*-dependencies.properties), libs.versions.toml (*.versions.toml), *-<version>.module (build/publications/*/module.json) | gradle.lockfile, gradle-dependencies-q.txt, maven-resolved-dependencies.txt, maven.graph.json, verification-metadata.xml, dependencies.lock, gradle-html-dependency-report.js, dependencies-*.dot, *-compile.xml, *-test.xml, *-runtime.xml, *-provided.xml |
+| maven | pom.xml, ivy.xml, build.gradle, build.gradle.kts, build.sbt, *.pom, dependencies.properties (*-dependencies.properties), libs.versions.toml (*.versions.toml), *-<version>.module (build/publications/*/module.json) | gradle.lockfile, gradle-dependencies-q.txt, maven-resolved-dependencies.txt, maven.graph.json, verification-metadata.xml, dependencies.lock, gradle-html-dependency-report.js, dependencies-*.dot, *-compile.xml, *-test.xml, *-runtime.xml, *-provided.xml, build.sbt.lock |
 | nimble | *.nimble | |
 | nix | flake.nix | flake.lock, sources.json |
 | pre-commit | .pre-commit-config.yaml, prek.toml | |
@@ -323,6 +323,7 @@ replacement can install a different source than the declared repository.
 | gradle-html-dependency-report.js | | | ✓ | |
 | dependencies-*.dot | | | ✓ | |
 | *-compile.xml, *-test.xml, *-runtime.xml, *-provided.xml | | | ✓ | |
+| build.sbt.lock | | ✓ | ✓ | |
 | renv.lock | | ✓ | | |
 | shard.lock | | | | |
 | flake.lock | | ✓ | | |
@@ -331,6 +332,8 @@ replacement can install a different source than the declared repository.
 | lake-manifest.json | ✓ | | | ✓ |
 | Package.resolved | | | | |
 | apm.lock.yaml, apm.lock | | ✓ | ✓ | ✓ |
+
+**build.sbt.lock:** written by the [sbt-dependency-lock](https://github.com/stringbean/sbt-dependency-lock) plugin. Only `lockVersion: 1`, the one version the plugin writes, is accepted. Each entry's `org` and `name` give `Name` as `org:name`. Every artifact hash is kept in `Artifacts`, keyed by its file name. The plugin names a file from the artifact's name, type and extension, as `<name>.jar` for a `jar` or `bundle` and `<name>-<type>.<extension>` otherwise, as in `<name>-test-jar.jar` or `<name>-pom.pom`, without the classifier. When exactly one artifact is named `<name>.jar` its hash is also `Integrity` as `sha1-<hex>`. A classified jar of type `jar` is written with the main jar's name, so an entry with two `<name>.jar` artifacts has no `Integrity`. `Scope` comes from the configurations the module was resolved in: `Runtime` when any configuration other than `test`, `provided` and `optional` is listed, otherwise `Optional` for `provided` or `optional` (as in `build.sbt`), otherwise `Test`. The file does not say which modules are direct, so `DirectKnown` is false.
 
 **pnpm shrinkwrap.yaml:** pnpm 1 and 2 wrote their lockfile as `shrinkwrap.yaml` (`shrinkwrapVersion: 3`), which is unrelated to npm's `npm-shrinkwrap.json`. It is read by the `pnpm-lock.yaml` parser. Its package keys can carry peer dependencies as an extra path segment, as in `/acorn-jsx/5.1.0/acorn@6.3.0`, which is dropped from `Version` like the `_peer` suffix of `pnpm-lock.yaml` v5 keys and the `(peer)` suffix of later ones. A git-hosted key such as `github.com/user/repo/<sha>`, in either file, is reported from its `name` and `version` fields, including when the key carries a peer suffix. Its codeload tarball is a `url` `Source` with a `download_url` qualifier, as below. Local packages are skipped, keyed as `file:` and `link:` in pnpm 5 or as `name@file:` and `name@link:` in pnpm 6 and later.
 
