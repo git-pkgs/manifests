@@ -695,13 +695,61 @@ type uvLockPackage struct {
 	Version string `toml:"version"`
 	Source  struct {
 		Registry string `toml:"registry"`
+		URL      string `toml:"url"`
+		Path     string `toml:"path"`
 	} `toml:"source"`
-	Sdist struct {
-		Hash string `toml:"hash"`
-	} `toml:"sdist"`
-	Wheels []struct {
-		Hash string `toml:"hash"`
-	} `toml:"wheels"`
+	Sdist  uvLockDistribution   `toml:"sdist"`
+	Wheels []uvLockDistribution `toml:"wheels"`
+}
+
+// uvLockDistribution is one source archive or wheel. uv locates it by URL, by
+// path for a local index, or by filename for a wheel given as a path. The
+// source archive of a direct URL or path source has only a hash.
+type uvLockDistribution struct {
+	URL      string `toml:"url"`
+	Path     string `toml:"path"`
+	Filename string `toml:"filename"`
+	Hash     string `toml:"hash"`
+}
+
+// filename returns the distribution's file name, or "" when none is recorded.
+func (d uvLockDistribution) filename() string {
+	if d.Filename != "" {
+		return d.Filename
+	}
+	location := d.Path
+	if d.URL != "" {
+		// Wheel URLs escape the "+" of a local version, as in "2.5.1%2Bcpu".
+		u, err := url.Parse(d.URL)
+		if err != nil {
+			return ""
+		}
+		location = u.Path
+	}
+	return location[strings.LastIndex(location, "/")+1:]
+}
+
+// artifacts returns one record for each distribution that has a hash and a
+// file name.
+func (pkg uvLockPackage) artifacts() []core.ArtifactIntegrity {
+	sdist := pkg.Sdist
+	if sdist.URL == "" && sdist.Path == "" {
+		sdist.URL, sdist.Path = pkg.Source.URL, pkg.Source.Path
+	}
+
+	var artifacts []core.ArtifactIntegrity
+	for _, dist := range append([]uvLockDistribution{sdist}, pkg.Wheels...) {
+		name := dist.filename()
+		if name == "" || dist.Hash == "" {
+			continue
+		}
+		algorithm, digest, ok := strings.Cut(dist.Hash, ":")
+		if !ok {
+			algorithm, digest = "", dist.Hash
+		}
+		artifacts = append(artifacts, core.ArtifactIntegrity{Artifact: name, Algorithm: algorithm, Digest: digest})
+	}
+	return artifacts
 }
 
 func (p *uvLockParser) Parse(filename string, content []byte) (*core.Result, error) {
@@ -726,6 +774,7 @@ func (p *uvLockParser) Parse(filename string, content []byte) (*core.Result, err
 			Version:     pkg.Version,
 			Scope:       core.Runtime,
 			Integrity:   integrity,
+			Artifacts:   pkg.artifacts(),
 			Direct:      false,
 			RegistryURL: pkg.Source.Registry,
 		})
