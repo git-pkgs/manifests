@@ -71,12 +71,18 @@ func (p *coreMetadataParser) Parse(_ string, content []byte) (*core.Result, erro
 		case "summary":
 			if !hasSummary {
 				value := unfoldSingleLine(header.lines)
+				if value == "UNKNOWN" {
+					continue
+				}
 				result.Metadata.Summary = &value
 				hasSummary = true
 			}
 		case "home-page":
 			if !hasHomepage {
 				value := unfoldSingleLine(header.lines)
+				if value == "UNKNOWN" {
+					continue
+				}
 				result.Metadata.Homepage = &value
 				hasHomepage = true
 			}
@@ -89,7 +95,7 @@ func (p *coreMetadataParser) Parse(_ string, content []byte) (*core.Result, erro
 		case "description":
 			if !hasDescriptionHeader {
 				descriptionHeader = unfoldMultiline(header.lines)
-				hasDescriptionHeader = true
+				hasDescriptionHeader = descriptionHeader != "UNKNOWN"
 			}
 		case "keywords":
 			kw := parseCoreMetadataKeywords(unfoldSingleLine(header.lines))
@@ -107,7 +113,7 @@ func (p *coreMetadataParser) Parse(_ string, content []byte) (*core.Result, erro
 				result.Licenses = append(result.Licenses, value)
 			}
 		case "license":
-			if value := unfoldMultiline(header.lines); value != "" {
+			if value := unfoldMultiline(header.lines); value != "" && value != "UNKNOWN" {
 				result.Licenses = append(result.Licenses, value)
 			}
 		case "license-file":
@@ -151,7 +157,7 @@ func (p *coreMetadataParser) Parse(_ string, content []byte) (*core.Result, erro
 
 // parseCoreMetadataMessage splits an RFC 822 style Core Metadata file into
 // headers (preserving raw continuation lines) and the optional message body
-// following the first empty line.
+// starting at a malformed header or following the first empty line.
 func parseCoreMetadataMessage(content []byte) ([]coreMetadataHeader, string) {
 	content = bytes.TrimPrefix(content, []byte{0xEF, 0xBB, 0xBF})
 	text := strings.ReplaceAll(string(content), "\r\n", "\n")
@@ -198,7 +204,8 @@ func parseCoreMetadataMessage(content []byte) ([]coreMetadataHeader, string) {
 			})
 			current = len(headers) - 1
 		} else {
-			current = -1
+			body = text[pos:]
+			break
 		}
 		pos = next
 	}
@@ -373,7 +380,15 @@ func markerRequiredExtras(expr string) ([]string, bool) {
 }
 
 func stripOuterParens(expr string) string {
+	// Bound rescans of nested markers from distribution metadata. An empty
+	// expression leaves the dependency at its default runtime scope.
+	const maxLayers = 64
+	layers := 0
 	for strings.HasPrefix(expr, "(") && strings.HasSuffix(expr, ")") {
+		if layers == maxLayers {
+			return ""
+		}
+		layers++
 		depth := 0
 		var quote byte
 		enclosesAll := true

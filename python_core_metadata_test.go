@@ -383,3 +383,43 @@ func TestPythonCoreMetadataPureBytes(t *testing.T) {
 		t.Errorf("LicenseFile = %q, want missing/LICENSE", withRoot.LicenseFile)
 	}
 }
+
+func TestCoreMetadataNestedMarkerLimit(t *testing.T) {
+	for _, tc := range []struct {
+		depth int
+		want  Scope
+	}{{64, Test}, {80000, Runtime}} {
+		marker := strings.Repeat("(", tc.depth) + "extra == \"test\"" + strings.Repeat(")", tc.depth)
+		result, err := Parse("PKG-INFO", []byte("Name: old\nRequires-Dist: a; "+marker+"\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(result.Dependencies) != 1 || result.Dependencies[0].Scope != tc.want {
+			t.Errorf("depth %d: expected one dependency with scope %v", tc.depth, tc.want)
+		}
+	}
+}
+
+func TestCoreMetadataLegacyUnknownFields(t *testing.T) {
+	data := "Name: old\nSummary: UNKNOWN\nHome-page: UNKNOWN\nLicense: UNKNOWN\nDescription: UNKNOWN\n"
+	result, err := Parse("PKG-INFO", []byte(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertMetadata(t, result.Metadata, Metadata{})
+	if len(result.Licenses) > 0 {
+		t.Errorf("licenses: %q", result.Licenses)
+	}
+}
+
+func TestCoreMetadataUnmarkedBody(t *testing.T) {
+	const body = "Usage notes follow\nRequires-Dist: example>=1\n"
+	result, err := Parse("PKG-INFO", []byte("Metadata-Version: 1.0\nName: old\nVersion: 1.0\nDescription: Intro\n"+body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertMetadata(t, result.Metadata, Metadata{Description: stringPointer(body)})
+	if len(result.Dependencies) != 0 || len(result.Declarations) != 0 {
+		t.Error("parsed a dependency from the description")
+	}
+}
