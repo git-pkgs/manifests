@@ -445,6 +445,28 @@ Results are normalized and deterministic. Invalid configuration, unreadable
 evidence, and incomplete package identities are returned as warnings without
 discarding successful discoveries.
 
+### DiscoverLockfiles
+
+Returns the lockfiles that could supply resolved versions for each discovered
+manifest.
+
+```go
+reader := manifests.NewFSReader(os.DirFS("."))
+found, _ := manifests.DiscoverManifests(reader)
+candidates, warnings := manifests.DiscoverLockfiles(reader, found)
+for _, c := range candidates {
+    fmt.Printf("%s -> %s (%s)\n", c.Manifest, c.Lockfile, c.Ecosystem)
+}
+```
+
+Candidates come from the manifest's own directory and, for a workspace member,
+from the directory of the workspace configuration in `ParentPath`. A manifest
+next to both `package-lock.json` and `yarn.lock` gets both, because the files do
+not show which one is in use. Tools that share an ecosystem are kept apart, so
+`Pipfile.lock` is not a candidate for `pyproject.toml`. Manifests found another
+way, such as those of nested projects outside a workspace, can be added to
+`found`.
+
 ## Types
 
 This module is pre-v1 and exported result structs may gain additive metadata
