@@ -45,7 +45,7 @@
       "version" : "3.2.19",
       "artifacts" : [
         {
-          "name" : "scalatest-core_2.13-tests.jar",
+          "name" : "scalatest-core_2.13-test-jar.jar",
           "hash" : "sha1:2222222222222222222222222222222222222222"
         },
         {

@@ -36,7 +36,7 @@ func TestSbtLockIdentifyAndParse(t *testing.T) {
 			[]ArtifactIntegrity{{Artifact: "scala-library.jar", Algorithm: "sha1", Digest: "eb2086988c25b08705472cc750654570900362e5"}}},
 		{"pkg:maven/org.scalatest/scalatest-core_2.13@3.2.19", Test, "sha1-1111111111111111111111111111111111111111",
 			[]ArtifactIntegrity{
-				{Artifact: "scalatest-core_2.13-tests.jar", Algorithm: "sha1", Digest: "2222222222222222222222222222222222222222"},
+				{Artifact: "scalatest-core_2.13-test-jar.jar", Algorithm: "sha1", Digest: "2222222222222222222222222222222222222222"},
 				{Artifact: "scalatest-core_2.13.jar", Algorithm: "sha1", Digest: "1111111111111111111111111111111111111111"},
 			}},
 	}

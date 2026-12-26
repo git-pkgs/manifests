@@ -58,19 +58,20 @@ func (p *sbtLockParser) Parse(filename string, content []byte) (*core.Result, er
 			Version: version,
 			Scope:   sbtLockScope(entry.Configurations),
 		}
+		var jarIntegrity []string
 		for _, artifact := range entry.Artifacts {
-			if artifact.Hash == "" {
-				continue
-			}
 			algorithm, digest, ok := strings.Cut(artifact.Hash, ":")
 			if !ok || algorithm == "" || digest == "" {
 				continue
 			}
 			dep.Artifacts = append(dep.Artifacts, core.ArtifactIntegrity{Artifact: artifact.Name, Algorithm: algorithm, Digest: digest})
-			// Only the module's own jar is Integrity; classifier jars such as -tests.jar are not.
 			if artifact.Name == name+".jar" {
-				dep.Integrity = algorithm + "-" + digest
+				jarIntegrity = append(jarIntegrity, algorithm+"-"+digest)
 			}
+		}
+		// A classified jar of type jar is also written as <name>.jar, so two of them are ambiguous.
+		if len(jarIntegrity) == 1 {
+			dep.Integrity = jarIntegrity[0]
 		}
 		deps = append(deps, dep)
 	}
