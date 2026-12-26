@@ -183,6 +183,21 @@ type Replacement struct {
 	Location string
 }
 
+// DependencyRef identifies one resolved package in a lockfile. Version and
+// RegistryURL tell apart packages that share a name.
+type DependencyRef struct {
+	Name        string
+	Version     string
+	RegistryURL string `json:",omitempty"`
+}
+
+// Edge records that package From depends on package To, as the lockfile
+// resolved it.
+type Edge struct {
+	From DependencyRef
+	To   DependencyRef
+}
+
 // Declaration is a dependency-like reference at a stable logical location
 // in a manifest. Version is the requirement as written in that location,
 // before effective-model resolution or inheritance. Location is
@@ -273,6 +288,8 @@ type Result struct {
 	Declarations []Declaration
 	// Replacements holds replace or override directives in source order.
 	Replacements []Replacement
+	// Edges lists which package depends on which, in lockfile order.
+	Edges []Edge `json:",omitempty"`
 	// Registries holds registry redirection configuration in source order.
 	Registries []Registry
 	// Sources preserves manifest-level source declarations in source order.
