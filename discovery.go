@@ -53,11 +53,18 @@ func (r *FSReader) Glob(pattern string) ([]string, error) {
 // DiscoveredManifest identifies a project or workspace manifest. ParentPath is
 // the repository-relative workspace configuration that selected a nested
 // manifest; it is empty for root and path-based manifests.
+//
+// IncludedBy is the manifest that names this file, as with -r and -c in a pip
+// requirements file. When several do, it is the first one found. It is empty
+// for files discovered by their own name. An included file can have any name,
+// so parse it under the name of the format, such as "requirements.txt". Its
+// Kind is Supplement when it only constrains versions, as with -c.
 type DiscoveredManifest struct {
 	Path       string
 	Ecosystem  string
 	Kind       Kind
 	ParentPath string
+	IncludedBy string
 }
 
 type manifestDiscovery struct {
@@ -77,8 +84,9 @@ type discoveredManifestKey struct {
 }
 
 // DiscoverManifests returns the project and workspace manifests selected from
-// a rooted repository. It does not parse dependency declarations. Warnings
-// report workspace configurations or lookups that could not be processed;
+// a rooted repository, along with the files they include. It does not parse
+// dependency declarations. Warnings report workspace configurations, includes
+// or lookups that could not be processed;
 // successfully discovered manifests are still returned.
 func DiscoverManifests(reader RepositoryReader) ([]DiscoveredManifest, []error) {
 	if reader == nil {
@@ -109,6 +117,7 @@ func DiscoverManifests(reader RepositoryReader) ([]DiscoveredManifest, []error) 
 			discovery.warn(err)
 		}
 	}
+	discovery.discoverIncludes()
 
 	return discovery.sorted(), discovery.warnings
 }

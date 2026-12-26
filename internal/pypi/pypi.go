@@ -109,7 +109,58 @@ func (p *requirementsTxtParser) Parse(filename string, content []byte) (*core.Re
 		}
 	}
 
-	return &core.Result{Dependencies: deps, Declarations: declarations}, nil
+	return &core.Result{Dependencies: deps, Declarations: declarations, Includes: p.Includes(content)}, nil
+}
+
+// Includes returns the files named by -r and -c lines.
+func (p *requirementsTxtParser) Includes(content []byte) []core.Include {
+	var includes []core.Include
+	for line := range strings.SplitSeq(string(content), "\n") {
+		if include, ok := requirementsInclude(requirementsLine(line)); ok {
+			includes = append(includes, include)
+		}
+	}
+	return includes
+}
+
+// requirementsInclude returns the file named by a requirements.txt line such
+// as "-r base.txt", "--requirement=base.txt" or "-c 'my pins.txt'". As in pip,
+// a line includes one file.
+func requirementsInclude(line string) (core.Include, bool) {
+	value, constraint := "", false
+	if long, ok := strings.CutPrefix(line, "--"); ok {
+		end := strings.IndexAny(long, "= \t")
+		if end < 0 {
+			return core.Include{}, false
+		}
+		switch long[:end] {
+		case "requirement":
+		case "constraint":
+			constraint = true
+		default:
+			return core.Include{}, false
+		}
+		value = long[end+1:]
+	} else if short, ok := strings.CutPrefix(line, "-r"); ok {
+		value = short
+	} else if short, ok := strings.CutPrefix(line, "-c"); ok {
+		value, constraint = short, true
+	}
+
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return core.Include{}, false
+	}
+	if quote := value[0]; quote == '"' || quote == '\'' {
+		end := strings.IndexByte(value[1:], quote)
+		if end <= 0 {
+			return core.Include{}, false
+		}
+		value = value[1 : end+1]
+	} else {
+		value = strings.Fields(value)[0]
+	}
+	return core.Include{Path: core.RegistryURL(value), Constraint: constraint}, true
 }
 
 // requirementsLine returns the requirement on a requirements.txt line without
