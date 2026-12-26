@@ -236,6 +236,7 @@ func (p *pnpmLockParser) Parse(filename string, content []byte) (*core.Result, e
 	indent := 0
 	var state pnpmPackageState
 	var snapshots pnpmSnapshotScanner
+	localPackages := 0
 
 	core.ForEachLine(text, func(line string) bool {
 		if line == "packages:" {
@@ -290,7 +291,10 @@ func (p *pnpmLockParser) Parse(filename string, content []byte) (*core.Result, e
 			deps = buildDependency(deps, state, packages)
 			switch {
 			case isPnpmLocalKey(key):
-				// Local packages are not reported.
+				// Local packages are not reported, but they stay in the graph as negative
+				// nodes so the packages they depend on keep the scope of whoever lists them.
+				packages[strings.TrimPrefix(key, "/")] = -(localPackages + 1)
+				localPackages++
 				state = pnpmPackageState{}
 			case !isPnpmHostedKey(key):
 				state = pnpmPackageState{key: key}
@@ -312,9 +316,9 @@ func (p *pnpmLockParser) Parse(filename string, content []byte) (*core.Result, e
 	// Flush the last package
 	deps = buildDependency(deps, state, packages)
 
-	pnpmRequests(text, packages, deps)
+	roots := pnpmRequests(text, packages, deps)
 	if snapshots.seen {
-		markPnpmDevOnly(deps, snapshots.edges)
+		markPnpmDevOnly(deps, snapshots.edges, roots)
 	}
 	return &core.Result{Dependencies: deps}, nil
 }
@@ -325,6 +329,7 @@ type pnpmSnapshotScanner struct {
 	active, seen bool
 	indent       int
 	source       int
+	hasSource    bool
 	groupIndent  int
 	inGroup      bool
 	edges        map[int][]int
@@ -341,13 +346,13 @@ func (s *pnpmSnapshotScanner) scan(line string, packages map[string]int) {
 	}
 	switch {
 	case spaces == s.indent:
-		s.source, s.inGroup = -1, false
-		if key, ok := extractPnpmPackageKey(line, s.indent); ok && !isPnpmLocalKey(key) {
+		s.hasSource, s.inGroup = false, false
+		if key, ok := extractPnpmPackageKey(line, s.indent); ok {
 			if index, found := pnpmPackageIndex(packages, strings.TrimPrefix(key, "/")); found {
-				s.source = index
+				s.source, s.hasSource = index, true
 			}
 		}
-	case s.source >= 0 && spaces > s.indent:
+	case s.hasSource && spaces > s.indent:
 		if !s.inGroup || spaces <= s.groupIndent {
 			s.inGroup = trimmed == "dependencies:" || trimmed == "optionalDependencies:"
 			s.groupIndent = spaces
@@ -374,8 +379,8 @@ func (s *pnpmSnapshotScanner) scan(line string, packages map[string]int) {
 
 // markPnpmDevOnly sets Development on a package that only devDependencies reach, directly or
 // through other packages. One that any runtime or optional dependency reaches stays runtime.
-func markPnpmDevOnly(deps []core.Dependency, edges map[int][]int) {
-	var devRoots, runtimeRoots []int
+func markPnpmDevOnly(deps []core.Dependency, edges map[int][]int, local pnpmLocalRoots) {
+	devRoots, runtimeRoots := local.dev, local.runtime
 	for i := range deps {
 		for _, request := range deps[i].Requests {
 			if request.Scope == core.Development {
@@ -385,8 +390,8 @@ func markPnpmDevOnly(deps []core.Dependency, edges map[int][]int) {
 			}
 		}
 	}
-	reach := func(roots []int) []bool {
-		seen := make([]bool, len(deps))
+	reach := func(roots []int) map[int]bool {
+		seen := make(map[int]bool)
 		stack := append([]int(nil), roots...)
 		for len(stack) > 0 {
 			i := stack[len(stack)-1]
@@ -459,7 +464,12 @@ func trimPnpmPeerSuffix(version string) string {
 }
 
 // Decode only importer groups. Packages and snapshots stay in the line scanner.
-func pnpmRequests(text string, packages map[string]int, deps []core.Dependency) {
+// pnpmLocalRoots holds the local file: and link: packages an importer lists, split by whether a
+// devDependencies group or another group lists them.
+type pnpmLocalRoots struct{ dev, runtime []int }
+
+func pnpmRequests(text string, packages map[string]int, deps []core.Dependency) pnpmLocalRoots {
+	var local pnpmLocalRoots
 	var block strings.Builder
 	keep := false
 	core.ForEachLine(text, func(line string) bool {
@@ -482,23 +492,24 @@ func pnpmRequests(text string, packages map[string]int, deps []core.Dependency) 
 	})
 	var document yaml.Node
 	if block.Len() == 0 || yaml.Unmarshal([]byte(block.String()), &document) != nil {
-		return
+		return local
 	}
 	root := yamlMapping(&document)
 	importers := yamlValue(root, "importers")
 	if importers == nil {
-		addPnpmRequests(packages, deps, ".", root)
-		return
+		addPnpmRequests(packages, deps, ".", root, &local)
+		return local
 	}
 	if importers.Kind != yaml.MappingNode {
-		return
+		return local
 	}
 	for i := 0; i < len(importers.Content); i += 2 {
-		addPnpmRequests(packages, deps, yamlScalar(importers.Content[i]), importers.Content[i+1])
+		addPnpmRequests(packages, deps, yamlScalar(importers.Content[i]), importers.Content[i+1], &local)
 	}
+	return local
 }
 
-func addPnpmRequests(packages map[string]int, deps []core.Dependency, importer string, groups *yaml.Node) {
+func addPnpmRequests(packages map[string]int, deps []core.Dependency, importer string, groups *yaml.Node, local *pnpmLocalRoots) {
 	if importer == "" || groups == nil || groups.Kind != yaml.MappingNode {
 		return
 	}
@@ -534,7 +545,13 @@ func addPnpmRequests(packages map[string]int, deps []core.Dependency, importer s
 				// Catalog aliases carry the resolved name only in the version.
 				index, ok = pnpmPackageIndex(packages, strings.TrimPrefix(version, "/"))
 			}
-			if ok {
+			if ok && index < 0 {
+				if scope == core.Development {
+					local.dev = append(local.dev, index)
+				} else {
+					local.runtime = append(local.runtime, index)
+				}
+			} else if ok {
 				deps[index].Requests = append(deps[index].Requests, core.DependencyRequest{
 					Name: name, Constraint: constraint, Importer: importer, Scope: scope, Location: prefix + url.PathEscape(name),
 				})
