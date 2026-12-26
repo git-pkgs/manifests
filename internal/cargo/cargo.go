@@ -332,6 +332,11 @@ func (p *cargoLockParser) Parse(filename string, content []byte) (*core.Result, 
 			inDependencies = false
 			return true
 		}
+		if strings.HasPrefix(line, "[") && !inDependencies {
+			// Any other table, such as [[patch.unused]] or [metadata], is not a package.
+			current = nil
+			return true
+		}
 		if current == nil {
 			return true
 		}

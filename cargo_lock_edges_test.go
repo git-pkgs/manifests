@@ -140,6 +140,19 @@ func TestCargoLockEdgeResolution(t *testing.T) {
 		}
 	})
 
+	t.Run("tables after the packages are not packages", func(t *testing.T) {
+		res := lockEdgesOf(t, header+pkg("a", "1.0.0", reg, "b")+pkg("b", "1.0.0", reg)+
+			"[[patch.unused]]\nname = \"b\"\nversion = \"9.9.9\"\nsource = \""+reg+"\"\n\n[metadata]\n")
+		if len(res.Edges) != 1 || res.Edges[0].To.Version != "1.0.0" {
+			t.Errorf("Edges = %+v, want a -> b 1.0.0", res.Edges)
+		}
+		for _, dep := range res.Dependencies {
+			if dep.Name == "b" && dep.Version != "1.0.0" {
+				t.Errorf("patch table overwrote b: %+v", dep)
+			}
+		}
+	})
+
 	t.Run("a Cargo.toml has no edges", func(t *testing.T) {
 		res, err := Parse("Cargo.toml", []byte("[package]\nname = \"x\"\nversion = \"1.0.0\"\n[dependencies]\nserde = \"1\"\n"))
 		if err != nil || len(res.Edges) != 0 {
