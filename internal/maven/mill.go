@@ -86,32 +86,44 @@ func millScope(def string, test bool) (core.Scope, bool) {
 	return core.Runtime, true
 }
 
-// resolveMillVars replaces $name and ${name} with the value of a string val
-// that has one definition value, and leaves any other interpolation in place.
-func resolveMillVars(spec string, vals map[string][]string) string {
+// millVal is the value of a name defined as a plain string. A name with a
+// definition that is not a plain string, or with two different values, is not known.
+type millVal struct {
+	value string
+	known bool
+}
+
+// defineMillVal records a definition of name. value is "" with plain false for a
+// definition that is a call, an expression or a var.
+func defineMillVal(vals map[string]millVal, name, value string, plain bool) {
+	prev, seen := vals[name]
+	if !plain || seen && (!prev.known || prev.value != value) {
+		vals[name] = millVal{}
+		return
+	}
+	vals[name] = millVal{value: value, known: true}
+}
+
+// resolveMillVars replaces $name and ${name} with the value of a name whose
+// definitions are all the same plain string, and leaves any other interpolation in place.
+func resolveMillVars(spec string, vals map[string]millVal) string {
 	return millVarRegex.ReplaceAllStringFunc(spec, func(match string) string {
 		m := millVarRegex.FindStringSubmatch(match)
 		name := m[1]
 		if name == "" {
 			name = m[2]
 		}
-		values := vals[name]
-		if len(values) == 0 {
-			return match
+		if v := vals[name]; v.known {
+			return v.value
 		}
-		for _, value := range values[1:] {
-			if value != values[0] {
-				return match
-			}
-		}
-		return values[0]
+		return match
 	})
 }
 
 // scanMill returns the dependency literals of a Mill build file and its plain string vals.
-func scanMill(text string) ([]millLiteral, map[string][]string) {
+func scanMill(text string) ([]millLiteral, map[string]millVal) {
 	var literals []millLiteral
-	vals := make(map[string][]string)
+	vals := make(map[string]millVal)
 	var testStack []bool // one entry per open brace: inside a test module
 	var header strings.Builder
 	capturing := false // between object, class or trait and its opening brace
@@ -164,10 +176,12 @@ func scanMill(text string) ([]millLiteral, map[string][]string) {
 						def, defDepth, defOpened = millNextIdent(text, j), len(testStack), false
 					}
 				}
-				if word != "def" {
-					if name, value, ok := millStringVal(text, j); ok {
-						vals[name] = append(vals[name], value)
+				if name := millNextIdent(text, j); name != "" {
+					value, plain := "", false
+					if word == "val" || word == "def" && !millHasParams(text, j) {
+						_, value, plain = millStringVal(text, j)
 					}
+					defineMillVal(vals, name, value, plain)
 				}
 			case capturing:
 				header.WriteString(word)
@@ -232,9 +246,24 @@ func skipMillLine(text string, i int) int {
 	return len(text)
 }
 
+// skipMillBlockComment returns the index after the block comment that starts at
+// i. Scala block comments nest.
 func skipMillBlockComment(text string, i int) int {
-	if end := strings.Index(text[i+2:], "*/"); end >= 0 {
-		return i + 2 + end + 2
+	depth := 0
+	for j := i; j+1 < len(text); {
+		switch {
+		case text[j] == '/' && text[j+1] == '*':
+			depth++
+			j += 2
+		case text[j] == '*' && text[j+1] == '/':
+			depth--
+			j += 2
+			if depth == 0 {
+				return j
+			}
+		default:
+			j++
+		}
 	}
 	return len(text)
 }
@@ -283,7 +312,7 @@ func skipMillBackticks(text string, i int) int {
 }
 
 // skipMillInterpolation returns the index after the } that closes the { at i,
-// stepping over strings that hold braces.
+// stepping over strings, character literals and comments that hold braces.
 func skipMillInterpolation(text string, i int) int {
 	depth := 0
 	for j := i; j < len(text); {
@@ -298,6 +327,18 @@ func skipMillInterpolation(text string, i int) int {
 		case '"':
 			j = skipMillString(text, j)
 			continue
+		case '\'':
+			j = skipMillChar(text, j)
+			continue
+		case '/':
+			switch {
+			case strings.HasPrefix(text[j:], "//"):
+				j = skipMillLine(text, j)
+				continue
+			case strings.HasPrefix(text[j:], "/*"):
+				j = skipMillBlockComment(text, j)
+				continue
+			}
 		}
 		j++
 	}
@@ -335,6 +376,18 @@ func readMillInterpolated(text string, start int) (string, int) {
 		return "", len(text)
 	}
 	return text[bodyStart:], len(text)
+}
+
+// millHasParams reports whether the def name that follows the keyword ending at
+// i takes parameters, so its right-hand side is not a constant.
+func millHasParams(text string, i int) bool {
+	for i < len(text) && (text[i] == ' ' || text[i] == '\t') {
+		i++
+	}
+	for i < len(text) && isMillIdentPart(text[i]) {
+		i++
+	}
+	return i < len(text) && (text[i] == '(' || text[i] == '[')
 }
 
 // millNextIdent returns the identifier that follows the keyword ending at i.
@@ -382,12 +435,18 @@ func millStringVal(text string, i int) (string, string, bool) {
 	if strings.Contains(value, `\`) {
 		return "", "", false
 	}
-	for end < len(text) && (text[end] == ' ' || text[end] == '\t') {
-		end++
-	}
-	if end < len(text) && !strings.ContainsRune("\r\n;})", rune(text[end])) &&
-		!strings.HasPrefix(text[end:], "//") && !strings.HasPrefix(text[end:], "/*") {
-		return "", "", false
+	for end < len(text) {
+		switch {
+		case text[end] == ' ' || text[end] == '\t':
+			end++
+		case strings.HasPrefix(text[end:], "/*"):
+			end = skipMillBlockComment(text, end)
+		default:
+			if !strings.ContainsRune("\r\n;})", rune(text[end])) && !strings.HasPrefix(text[end:], "//") {
+				return "", "", false
+			}
+			return name, value, true
+		}
 	}
 	return name, value, true
 }

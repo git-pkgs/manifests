@@ -4,7 +4,9 @@ import (
 	"os"
 	"reflect"
 	"sort"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/git-pkgs/manifests/internal/core"
 )
@@ -259,6 +261,38 @@ object other extends ScalaModule {
 			`def kabomDeps = Seq(mvn"a:kabom:1")`,
 			[]millDep{{"a:kabom", "1", core.Runtime}},
 		},
+		"a reassigned var is not a constant": {
+			"var v = \"1\"\nv = \"2\"\ndef mvnDeps = Seq(mvn\"a:lib:$v\")",
+			[]millDep{{"a:lib", "", core.Runtime}},
+		},
+		"an inner val that is not a plain string shadows the outer one": {
+			"val v = \"1\"\nobject app extends ScalaModule {\n  val v = sys.props(\"version\")\n  def mvnDeps = Seq(mvn\"a:lib:$v\")\n}",
+			[]millDep{{"a:lib", "", core.Runtime}},
+		},
+		"an inner def that is a call shadows the outer val": {
+			"val v = \"1\"\nobject app extends ScalaModule {\n  def v = computed()\n  def mvnDeps = Seq(mvn\"a:lib:$v\")\n}",
+			[]millDep{{"a:lib", "", core.Runtime}},
+		},
+		"a character literal brace inside an interpolation": {
+			"val note = s\"${List('{')}\"\ndef mvnDeps = Seq(mvn\"a:real:1\")",
+			[]millDep{{"a:real", "1", core.Runtime}},
+		},
+		"block comments nest": {
+			"/* outer\n  /* inner */\n  def mvnDeps = Seq(mvn\"a:fake:1\")\n*/\ndef mvnDeps = Seq(mvn\"a:real:1\")",
+			[]millDep{{"a:real", "1", core.Runtime}},
+		},
+		"a block comment after a val does not hide the rest of its expression": {
+			"val v = \"1\" /* release prefix */ + \".2\"\ndef mvnDeps = Seq(mvn\"a:lib:$v\")",
+			[]millDep{{"a:lib", "", core.Runtime}},
+		},
+		"a block comment after a plain val is skipped": {
+			"val v = \"1\" /* pinned */\ndef mvnDeps = Seq(mvn\"a:lib:$v\")",
+			[]millDep{{"a:lib", "1", core.Runtime}},
+		},
+		"a plain val still resolves next to a def of another name": {
+			"val v = \"1\"\ndef w = computed()\ndef mvnDeps = Seq(mvn\"a:lib:$v\")",
+			[]millDep{{"a:lib", "1", core.Runtime}},
+		},
 		"no dependencies": {
 			`object x extends ScalaModule { def scalaVersion = "3.3.1" }`,
 			nil,
@@ -278,5 +312,26 @@ func TestMillRegistration(t *testing.T) {
 		if _, ok := parser.(*millParser); !ok || ecosystem != "maven" || kind != core.Manifest {
 			t.Errorf("IdentifyParser(%q) = %T %q %q, want the Mill parser for maven", name, parser, ecosystem, kind)
 		}
+	}
+}
+
+func TestMillResolutionIsLinearInReferences(t *testing.T) {
+	var b strings.Builder
+	const n = 20000
+	for i := 0; i < n; i++ {
+		b.WriteString("val v = \"1\"\n")
+	}
+	b.WriteString("def mvnDeps = Seq(\n")
+	for i := 0; i < n; i++ {
+		b.WriteString("  mvn\"a:lib:$v\",\n")
+	}
+	b.WriteString(")\n")
+	start := time.Now()
+	got := parseMill(t, "build.mill", b.String())
+	if elapsed := time.Since(start); elapsed > 150*time.Millisecond {
+		t.Errorf("parsing %d vals and %d references took %v, want linear time", n, n, elapsed)
+	}
+	if want := []millDep{{"a:lib", "1", core.Runtime}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("dependencies = %v, want %v", got, want)
 	}
 }
