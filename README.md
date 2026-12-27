@@ -731,9 +731,10 @@ result. Otherwise the symbolic name and `Bundle-Version` are the result's
 `Name` and `Version`, and only the bundle-level `Require-Bundle` and
 `Fragment-Host` headers are read. `Import-Package` names Java packages that
 any bundle may export, so it is not read. Each bundle named by those headers
-is a direct declaration located by its header, with its `bundle-version` kept
-as written, as in `[3.33.0,4.0.0)`, and `resolution:=optional` as `optional`
-scope. Clauses are split outside quoted values. Names that are not OSGi
+is a direct declaration located as `<header>/<name>`, path escaped, such as
+`Require-Bundle/org.eclipse.core.runtime`. A bundle listed again gets a
+numeric suffix such as `/2`. Its `bundle-version` is kept as written, as in
+`[3.33.0,4.0.0)`, and `resolution:=optional` gives `optional` scope. Clauses are split outside quoted values. Names that are not OSGi
 symbolic names and the framework's own `system.bundle` are skipped. Bundle
 symbolic names are not Maven coordinates, so these entries have no PURL or
 ecosystem. Each bundle is also a direct dependency, keeping its first

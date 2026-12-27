@@ -33,12 +33,12 @@ func TestOSGiManifestIdentifyAndParse(t *testing.T) {
 		name, version, location string
 		scope                   Scope
 	}{
-		{"org.eclipse.core.runtime", "[3.33.0,4.0.0)", "Require-Bundle", Runtime},
-		{"org.eclipse.ant.core", "[3.7.0,4.0.0)", "Require-Bundle", Optional},
-		{"org.eclipse.e4.ui.workbench3", "0.15.0", "Require-Bundle", Runtime},
-		{"org.junit", "", "Require-Bundle", Runtime},
-		{"org.eclipse.jface.databinding", "[1.3.0,2.0.0)", "Require-Bundle", Runtime},
-		{"org.example.ui", "[1.0.0,2.0.0)", "Fragment-Host", Runtime},
+		{"org.eclipse.core.runtime", "[3.33.0,4.0.0)", "Require-Bundle/org.eclipse.core.runtime", Runtime},
+		{"org.eclipse.ant.core", "[3.7.0,4.0.0)", "Require-Bundle/org.eclipse.ant.core", Optional},
+		{"org.eclipse.e4.ui.workbench3", "0.15.0", "Require-Bundle/org.eclipse.e4.ui.workbench3", Runtime},
+		{"org.junit", "", "Require-Bundle/org.junit", Runtime},
+		{"org.eclipse.jface.databinding", "[1.3.0,2.0.0)", "Require-Bundle/org.eclipse.jface.databinding", Runtime},
+		{"org.example.ui", "[1.0.0,2.0.0)", "Fragment-Host/org.example.ui", Runtime},
 	}
 	if len(got.Dependencies) != len(want) || len(got.Declarations) != len(want) {
 		t.Fatalf("got %d dependencies and %d declarations, want %d", len(got.Dependencies), len(got.Declarations), len(want))

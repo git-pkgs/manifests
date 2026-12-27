@@ -60,4 +60,11 @@ func TestOSGiManifestParse(t *testing.T) {
 	if len(res.Declarations) != 3 || len(res.Dependencies) != 2 || res.Dependencies[0].Version != "1.0" || res.Dependencies[1].Name != "-h_1" {
 		t.Errorf("declarations %+v, dependencies %+v", res.Declarations, res.Dependencies)
 	}
+	var locations []string
+	for _, declaration := range res.Declarations {
+		locations = append(locations, declaration.Location)
+	}
+	if want := []string{"Require-Bundle/b", "Require-Bundle/b/2", "Require-Bundle/-h_1"}; !reflect.DeepEqual(locations, want) {
+		t.Errorf("locations = %q, want %q", locations, want)
+	}
 }

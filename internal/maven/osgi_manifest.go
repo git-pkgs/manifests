@@ -1,6 +1,7 @@
 package maven
 
 import (
+	"net/url"
 	"path"
 	"path/filepath"
 	"strings"
@@ -13,7 +14,6 @@ func init() {
 	core.Register("maven", core.Manifest, &osgiManifestParser{}, core.CustomMatch(osgiManifestMatcher))
 }
 
-// osgiManifestMatcher matches MANIFEST.MF inside a META-INF directory.
 func osgiManifestMatcher(filename string) bool {
 	slashed := filepath.ToSlash(filename)
 	return path.Base(slashed) == "MANIFEST.MF" && path.Base(path.Dir(slashed)) == "META-INF"
@@ -35,6 +35,7 @@ func (p *osgiManifestParser) Parse(filename string, content []byte) (*core.Resul
 	}
 
 	var declarations []core.Declaration
+	locations := make(map[string]int)
 	for _, header := range []string{"Require-Bundle", "Fragment-Host"} {
 		for _, clause := range splitOSGi(headers[strings.ToLower(header)], ',') {
 			name, params := osgiClauseParts(clause)
@@ -51,7 +52,7 @@ func (p *osgiManifestParser) Parse(filename string, content []byte) (*core.Resul
 				Scope:    scope,
 				Direct:   true,
 				NoPURL:   true,
-				Location: header,
+				Location: core.NextLocation(locations, header+"/"+url.PathEscape(name)),
 			})
 		}
 	}
@@ -139,7 +140,6 @@ func osgiClauseParts(clause string) (string, map[string]string) {
 	return parts[0], params
 }
 
-// splitOSGi splits on sep outside double quotes and trims each part, dropping empty ones.
 func splitOSGi(value string, sep byte) []string {
 	var parts []string
 	inQuotes, start := false, 0
@@ -181,7 +181,6 @@ func unquoteOSGi(value string) string {
 	return strings.TrimSpace(out.String())
 }
 
-// isOSGiSymbolicName reports whether name is token(.token)* with OSGi token characters.
 func isOSGiSymbolicName(name string) bool {
 	if name == "" {
 		return false
