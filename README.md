@@ -77,7 +77,7 @@ func main() {
 | julia | Project.toml, REQUIRE | Manifest.toml |
 | lean | lakefile.toml, lakefile.lean | lake-manifest.json |
 | luarocks | *.rockspec | |
-| maven | pom.xml, ivy.xml, build.gradle, build.gradle.kts, build.sbt, build.mill, build.sc, *.pom, dependencies.properties (*-dependencies.properties), libs.versions.toml (*.versions.toml), *-<version>.module (build/publications/*/module.json) | gradle.lockfile, gradle-dependencies-q.txt, maven-resolved-dependencies.txt, maven.graph.json, verification-metadata.xml, dependencies.lock, gradle-html-dependency-report.js, dependencies-*.dot, *-compile.xml, *-test.xml, *-runtime.xml, *-provided.xml, build.sbt.lock |
+| maven | pom.xml, ivy.xml, build.gradle, build.gradle.kts, build.sbt, build.mill, build.sc, *.pom, dependencies.properties (*-dependencies.properties), libs.versions.toml (*.versions.toml), *-<version>.module (build/publications/*/module.json), META-INF/MANIFEST.MF (OSGi) | gradle.lockfile, gradle-dependencies-q.txt, maven-resolved-dependencies.txt, maven.graph.json, verification-metadata.xml, dependencies.lock, gradle-html-dependency-report.js, dependencies-*.dot, *-compile.xml, *-test.xml, *-runtime.xml, *-provided.xml, build.sbt.lock |
 | nimble | *.nimble | |
 | nix | flake.nix | flake.lock, sources.json |
 | pre-commit | .pre-commit-config.yaml, prek.toml | |
@@ -691,7 +691,7 @@ Parsers that do not preserve source locations leave `Declarations` empty.
 Declarations are available for `package.json`, Cargo manifests, `go.mod`, Python
 requirements files, `pyproject.toml`, GitHub Actions workflows, `gleam.toml`, `flix.toml`,
 `pom.xml`, Gradle version catalogs, Gradle module metadata, Ivy-style
-`dependencies.properties`, NuGet project and package files,
+`dependencies.properties`, OSGi `META-INF/MANIFEST.MF`, NuGet project and package files,
 `Directory.Packages.props`, pnpm catalogs in `pnpm-workspace.yaml`, Chef
 manifests and `Vagrantfile`. The Maven
 parser includes parents, dependencies, dependency management, plugins, plugin
@@ -721,6 +721,23 @@ also a direct dependency, keeping the first version of a package named twice. A
 `test` or `tests` is `test`, `dev`, `devel` or `development` is
 `development`, `build` is `build`, `optional` is `optional` and anything
 else is `runtime`.
+
+OSGi bundle manifests (`META-INF/MANIFEST.MF`, as in Eclipse plug-in
+projects) are read within fixed bounds. Only the main section, before the
+first blank line, is read, with continuation lines joined and header names
+matched case-insensitively as `java.util.jar.Manifest` does. A manifest
+without a valid `Bundle-SymbolicName`, such as a plain jar's, gives an empty
+result. Otherwise the symbolic name and `Bundle-Version` are the result's
+`Name` and `Version`, and only the bundle-level `Require-Bundle` and
+`Fragment-Host` headers are read. `Import-Package` names Java packages that
+any bundle may export, so it is not read. Each bundle named by those headers
+is a direct declaration located by its header, with its `bundle-version` kept
+as written, as in `[3.33.0,4.0.0)`, and `resolution:=optional` as `optional`
+scope. Clauses are split outside quoted values. Names that are not OSGi
+symbolic names and the framework's own `system.bundle` are skipped. Bundle
+symbolic names are not Maven coordinates, so these entries have no PURL or
+ecosystem. Each bundle is also a direct dependency, keeping its first
+version.
 
 pnpm catalogs offer a version range that workspace packages opt into with a
 `catalog:` specifier, so each entry is a declaration without a matching
