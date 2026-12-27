@@ -1742,6 +1742,35 @@ func TestChefLockfilesThroughParse(t *testing.T) {
 	}
 }
 
+func TestPnpmLockWorkspaceDevDependencyScope(t *testing.T) {
+	t.Parallel()
+
+	result, err := Parse("pnpm-lock.yaml", []byte(`lockfileVersion: "9.0"
+importers:
+  .: {}
+  packages/app:
+    devDependencies:
+      eslint:
+        specifier: ^9
+        version: 9.0.0
+packages:
+  eslint@9.0.0:
+    resolution: {integrity: sha512-abc}
+snapshots:
+  eslint@9.0.0: {}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Dependencies) != 1 {
+		t.Fatalf("got %d dependencies, want 1", len(result.Dependencies))
+	}
+	dep := result.Dependencies[0]
+	if dep.Scope != Development || len(dep.Requests) != 1 || dep.Requests[0].Scope != Development {
+		t.Errorf("eslint scope %q, request %+v, want development for both", dep.Scope, dep.Requests)
+	}
+}
+
 func TestOctaveDescriptionThroughParse(t *testing.T) {
 	t.Parallel()
 
@@ -1794,5 +1823,111 @@ func TestRDescriptionIsStillCRAN(t *testing.T) {
 		if dependency.PURL == "" {
 			t.Errorf("R dependency %s lost its PURL", dependency.Name)
 		}
+	}
+}
+
+func TestPnpmLockLocalPackageDependencyKeepsRuntimeScope(t *testing.T) {
+	t.Parallel()
+
+	result, err := Parse("pnpm-lock.yaml", []byte(`lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    dependencies:
+      foo:
+        specifier: file:vendor/foo
+        version: file:vendor/foo
+    devDependencies:
+      eslint:
+        specifier: ^9
+        version: 9.0.0
+
+packages:
+
+  bar@1.0.0:
+    resolution: {integrity: sha512-bar}
+
+  eslint@9.0.0:
+    resolution: {integrity: sha512-abc}
+
+  foo@file:vendor/foo:
+    resolution: {directory: vendor/foo, type: directory}
+
+snapshots:
+
+  bar@1.0.0: {}
+
+  eslint@9.0.0:
+    dependencies:
+      bar: 1.0.0
+
+  foo@file:vendor/foo:
+    dependencies:
+      bar: 1.0.0
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	scopes := make(map[string]Scope)
+	for _, dep := range result.Dependencies {
+		scopes[dep.Name] = dep.Scope
+	}
+	if _, reported := scopes["foo"]; reported {
+		t.Errorf("local package foo is reported, want it left out: %+v", result.Dependencies)
+	}
+	if scopes["bar"] != Runtime {
+		t.Errorf("bar scope %q, want runtime: the local foo package that needs it is a runtime dependency", scopes["bar"])
+	}
+	if scopes["eslint"] != Development {
+		t.Errorf("eslint scope %q, want development", scopes["eslint"])
+	}
+}
+
+func TestPnpmLockEmptySpecifierKeepsRuntimeScope(t *testing.T) {
+	t.Parallel()
+
+	result, err := Parse("pnpm-lock.yaml", []byte(`lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    dependencies:
+      bar:
+        specifier: ''
+        version: 1.0.0
+    devDependencies:
+      eslint:
+        specifier: ^9
+        version: 9.0.0
+
+packages:
+
+  bar@1.0.0:
+    resolution: {integrity: sha512-bar}
+
+  eslint@9.0.0:
+    resolution: {integrity: sha512-abc}
+
+snapshots:
+
+  bar@1.0.0: {}
+
+  eslint@9.0.0:
+    dependencies:
+      bar: 1.0.0
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	scopes := make(map[string]Scope)
+	for _, dep := range result.Dependencies {
+		scopes[dep.Name] = dep.Scope
+	}
+	if scopes["bar"] != Runtime {
+		t.Errorf("bar scope %q, want runtime: the root importer lists it under dependencies", scopes["bar"])
+	}
+	if scopes["eslint"] != Development {
+		t.Errorf("eslint scope %q, want development", scopes["eslint"])
 	}
 }
