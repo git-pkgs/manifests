@@ -1883,3 +1883,51 @@ snapshots:
 		t.Errorf("eslint scope %q, want development", scopes["eslint"])
 	}
 }
+
+func TestPnpmLockEmptySpecifierKeepsRuntimeScope(t *testing.T) {
+	t.Parallel()
+
+	result, err := Parse("pnpm-lock.yaml", []byte(`lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    dependencies:
+      bar:
+        specifier: ''
+        version: 1.0.0
+    devDependencies:
+      eslint:
+        specifier: ^9
+        version: 9.0.0
+
+packages:
+
+  bar@1.0.0:
+    resolution: {integrity: sha512-bar}
+
+  eslint@9.0.0:
+    resolution: {integrity: sha512-abc}
+
+snapshots:
+
+  bar@1.0.0: {}
+
+  eslint@9.0.0:
+    dependencies:
+      bar: 1.0.0
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	scopes := make(map[string]Scope)
+	for _, dep := range result.Dependencies {
+		scopes[dep.Name] = dep.Scope
+	}
+	if scopes["bar"] != Runtime {
+		t.Errorf("bar scope %q, want runtime: the root importer lists it under dependencies", scopes["bar"])
+	}
+	if scopes["eslint"] != Development {
+		t.Errorf("eslint scope %q, want development", scopes["eslint"])
+	}
+}

@@ -379,7 +379,7 @@ func (s *pnpmSnapshotScanner) scan(line string, packages map[string]int) {
 
 // markPnpmDevOnly sets Development on a package that only devDependencies reach, directly or
 // through other packages. One that any runtime or optional dependency reaches stays runtime.
-func markPnpmDevOnly(deps []core.Dependency, edges map[int][]int, local pnpmLocalRoots) {
+func markPnpmDevOnly(deps []core.Dependency, edges map[int][]int, local pnpmExtraRoots) {
 	devRoots, runtimeRoots := local.dev, local.runtime
 	for i := range deps {
 		for _, request := range deps[i].Requests {
@@ -463,13 +463,14 @@ func trimPnpmPeerSuffix(version string) string {
 	return version
 }
 
-// pnpmLocalRoots holds the local file: and link: packages an importer lists, split by whether a
-// devDependencies group or another group lists them.
-type pnpmLocalRoots struct{ dev, runtime []int }
+// pnpmExtraRoots holds the packages an importer lists without a request: local file: and link:
+// packages and entries with an empty specifier, split by whether a devDependencies group or
+// another group lists them.
+type pnpmExtraRoots struct{ dev, runtime []int }
 
 // Decode only importer groups. Packages and snapshots stay in the line scanner.
-func pnpmRequests(text string, packages map[string]int, deps []core.Dependency) pnpmLocalRoots {
-	var local pnpmLocalRoots
+func pnpmRequests(text string, packages map[string]int, deps []core.Dependency) pnpmExtraRoots {
+	var local pnpmExtraRoots
 	var block strings.Builder
 	keep := false
 	core.ForEachLine(text, func(line string) bool {
@@ -509,7 +510,7 @@ func pnpmRequests(text string, packages map[string]int, deps []core.Dependency) 
 	return local
 }
 
-func addPnpmRequests(packages map[string]int, deps []core.Dependency, importer string, groups *yaml.Node, local *pnpmLocalRoots) {
+func addPnpmRequests(packages map[string]int, deps []core.Dependency, importer string, groups *yaml.Node, local *pnpmExtraRoots) {
 	if importer == "" || groups == nil || groups.Kind != yaml.MappingNode {
 		return
 	}
@@ -537,15 +538,17 @@ func addPnpmRequests(packages map[string]int, deps []core.Dependency, importer s
 			spec := yamlValue(entry, "specifier")
 			selected := yamlValue(entry, "version")
 			constraint, version := yamlScalar(spec), yamlScalar(selected)
-			if name == "" || constraint == "" || version == "" || spec.Tag == "!!null" || selected.Tag == "!!null" {
+			if name == "" || version == "" || selected.Tag == "!!null" {
 				continue
 			}
+			// An entry with an empty specifier adds no request but still roots the scope walk.
+			unrequested := constraint == "" || spec.Tag == "!!null"
 			index, ok := pnpmPackageIndex(packages, name+"@"+version)
 			if !ok {
 				// Catalog aliases carry the resolved name only in the version.
 				index, ok = pnpmPackageIndex(packages, strings.TrimPrefix(version, "/"))
 			}
-			if ok && index < 0 {
+			if ok && (index < 0 || unrequested) {
 				if scope == core.Development {
 					local.dev = append(local.dev, index)
 				} else {
