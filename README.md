@@ -502,11 +502,13 @@ convert the value with knowledge of the source format.
 version when the source lists them separately. Flix's `packages.lock`, for
 example, can record both a package's `flix.toml` manifest and its `.fpkg`
 archive with the same algorithm. Each record keeps its file's role, so a
-manifest digest is never mistaken for an archive digest:
+manifest digest is never mistaken for an archive digest. For `uv.lock` the
+records are named after the files, so the digest of a downloaded wheel can be
+looked up by its file name:
 
 ```go
 type ArtifactIntegrity struct {
-    Artifact  string // File role, in the source format's own terms (e.g. "toml", "fpkg")
+    Artifact  string // File role or name, in the source format's own terms (e.g. "toml", "fpkg")
     Algorithm string // Hash algorithm as named by the source (e.g. "sha256"), if any
     Digest    string // Hash value in the source's encoding, without the algorithm
 }
@@ -767,6 +769,13 @@ on the left side of a replace directive.
 versions of one package stay distinct. Only `Cargo.lock` fills it so far. An
 entry that names no package, or more than one, is left out and reported in
 `Diagnostics`.
+
+`Declaration.NameRange` and `VersionRange` give the byte offsets of a
+declaration in the input, as `SourceRange{Start, End}` with `End` exclusive, so
+`input[r.Start:r.End]` is the text. For `package.json` they cover the whole
+JSON string literal, quotes included and escapes undecoded; `NameRange` is the
+dependency key even when `Name` is an alias target. Both are nil for formats
+that do not report positions.
 
 `package.json` records npm `overrides`, Yarn `resolutions` and the
 `pnpm.overrides` and `pnpm.patchedDependencies` fields, block by block and in

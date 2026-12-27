@@ -145,7 +145,8 @@ type Dependency struct {
 // package version.
 type ArtifactIntegrity struct {
 	// Artifact names the file the value verifies, using the source format's
-	// own term, such as "toml" or "fpkg" in a Flix packages.lock.
+	// own term, such as "toml" or "fpkg" in a Flix packages.lock, or the file
+	// name of an archive or wheel in a uv.lock.
 	Artifact string
 	// Algorithm is the hash algorithm as named by the source, such as
 	// "sha256". It is empty when the source does not name one.
@@ -198,6 +199,14 @@ type Edge struct {
 	To   DependencyRef
 }
 
+// SourceRange is a span of bytes in the parsed input. Start is the offset of
+// the first byte and End the offset just past the last, so input[Start:End]
+// is the text.
+type SourceRange struct {
+	Start int
+	End   int
+}
+
 // Declaration is a dependency-like reference at a stable logical location
 // in a manifest. Version is the requirement as written in that location,
 // before effective-model resolution or inheritance. Location is
@@ -231,6 +240,13 @@ type Declaration struct {
 	// Requirement is the original requirement text, when the format writes
 	// the declaration as one string, such as a PEP 508 requirement.
 	Requirement string `json:",omitempty"`
+	// NameRange locates the declared name in the input, and VersionRange the
+	// requirement. Each is nil when the parser does not report positions. For
+	// package.json they span the JSON string literal including both quotes,
+	// as written, so a key such as "a\u0062" is not decoded. NameRange covers
+	// the key even when Name is the target of an alias.
+	NameRange    *SourceRange `json:",omitempty"`
+	VersionRange *SourceRange `json:",omitempty"`
 }
 
 // RequirementKind identifies the role of a declared constraint.
