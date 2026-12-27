@@ -1,0 +1,18 @@
+{
+  "pins": {
+    "utils": {
+      "type": "Git",
+      "repository": {"type": "GitHub", "owner": "numtide", "repo": "flake-utils"},
+      "branch": "main",
+      "revision": "b1d9ab70662946ef0850d488da1c9019f3a9752a",
+      "hash": "sha256-SZ5L6eA7HJ/nmkzGG7/ISclqe6oZdOZTNoesiInkXPQ="
+    },
+    "nixpkgs": {
+      "type": "Channel",
+      "name": "nixpkgs-unstable",
+      "url": "https://example.org/nixexprs.tar.xz",
+      "hash": "sha256-YN/Ciidm+A0fmJPWlHBGvVkcarYWSC+s3NTPk/P+q3c="
+    }
+  },
+  "version": 5
+}
