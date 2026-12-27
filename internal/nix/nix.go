@@ -9,7 +9,8 @@ import (
 func init() {
 	core.Register("nix", core.Manifest, &flakeNixParser{}, core.ExactMatch("flake.nix"))
 	core.Register("nix", core.Lockfile, &flakeLockParser{}, core.ExactMatch("flake.lock"))
-	core.Register("nix", core.Lockfile, &sourcesJSONParser{}, core.ExactMatch("sources.json"))
+	core.Register("nix", core.Lockfile, &npinsParser{}, sourcesMatch("npins"))
+	core.Register("nix", core.Lockfile, &sourcesJSONParser{}, sourcesMatch("nix"))
 }
 
 // flakeNixParser parses flake.nix files, reading only the root inputs attribute.

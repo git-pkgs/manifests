@@ -79,7 +79,7 @@ func main() {
 | luarocks | *.rockspec | |
 | maven | pom.xml, ivy.xml, build.gradle, build.gradle.kts, build.sbt, build.mill, build.sc, *.pom, dependencies.properties (*-dependencies.properties), libs.versions.toml (*.versions.toml), *-<version>.module (build/publications/*/module.json), META-INF/MANIFEST.MF (OSGi) | gradle.lockfile, gradle-dependencies-q.txt, maven-resolved-dependencies.txt, maven.graph.json, verification-metadata.xml, dependencies.lock, gradle-html-dependency-report.js, dependencies-*.dot, *-compile.xml, *-test.xml, *-runtime.xml, *-provided.xml, build.sbt.lock |
 | nimble | *.nimble | |
-| nix | flake.nix | flake.lock, sources.json |
+| nix | flake.nix | flake.lock, nix/sources.json, npins/sources.json |
 | pre-commit | .pre-commit-config.yaml, prek.toml | |
 | npm | package.json | package-lock.json, npm-shrinkwrap.json, yarn.lock, .pnp.cjs, .pnp.js, .pnp.data.json, pnpm-lock.yaml, shrinkwrap.yaml, bun.lock, bun.lockb, npm-ls.json |
 | nuget | *.csproj, *.vbproj, *.fsproj, *.nuspec, packages.config, Directory.Packages.props, Project.json | packages.lock.json, paket.lock, project.assets.json, *.deps.json, Project.lock.json |
@@ -328,11 +328,19 @@ replacement can install a different source than the declared repository.
 | renv.lock | | ✓ | | |
 | shard.lock | | | | |
 | flake.lock | | ✓ | | |
-| sources.json | | ✓ | | |
+| nix/sources.json, npins/sources.json | | ✓ | | |
 | Brewfile.lock.json | | ✓ | | ✓ |
 | lake-manifest.json | ✓ | | | ✓ |
 | Package.resolved | | | | |
 | apm.lock.yaml, apm.lock | | ✓ | ✓ | ✓ |
+
+**nix/sources.json, npins/sources.json:** pass the path including the parent
+directory. `nix/sources.json` is a niv lockfile and `npins/sources.json` is an
+npins lockfile, at any depth. A bare `sources.json` is not identified. For npins, the
+repository owner and name or GitLab project path identify the dependency,
+falling back to the pin key. The resolved revision takes precedence over the
+pin's version. Container pins use the image digest. A channel without a
+version keeps its hash in `Integrity` and has an empty `Version`.
 
 **build.sbt.lock:** written by the [sbt-dependency-lock](https://github.com/stringbean/sbt-dependency-lock) plugin. Only `lockVersion: 1`, the one version the plugin writes, is accepted. Each entry's `org` and `name` give `Name` as `org:name`. Every artifact hash is kept in `Artifacts`, keyed by its file name. The plugin names a file from the artifact's name, type and extension, as `<name>.jar` for a `jar` or `bundle` and `<name>-<type>.<extension>` otherwise, as in `<name>-test-jar.jar` or `<name>-pom.pom`, without the classifier. When exactly one artifact is named `<name>.jar` its hash is also `Integrity` as `sha1-<hex>`. A classified jar of type `jar` is written with the main jar's name, so an entry with two `<name>.jar` artifacts has no `Integrity`. `Scope` comes from the configurations the module was resolved in: `Runtime` when any configuration other than `test`, `provided` and `optional` is listed, otherwise `Optional` for `provided` or `optional` (as in `build.sbt`), otherwise `Test`. The file does not say which modules are direct, so `DirectKnown` is false.
 
