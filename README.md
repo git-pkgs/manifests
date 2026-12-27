@@ -764,6 +764,12 @@ only takes effect when that file is the main module, which `Parse` cannot know.
 directory and a `ReplacementName` otherwise. `Declarations` omit modules named
 on the left side of a replace directive.
 
+`Edges` lists which package depends on which, in lockfile order, as
+`Edge{From, To}` pairs of `DependencyRef{Name, Version, RegistryURL}`, so two
+versions of one package stay distinct. Only `Cargo.lock` fills it so far. An
+entry that names no package, or more than one, is left out and reported in
+`Diagnostics`.
+
 `Declaration.NameRange` and `VersionRange` give the byte offsets of a
 declaration in the input, as `SourceRange{Start, End}` with `End` exclusive, so
 `input[r.Start:r.End]` is the text. For `package.json` they cover the whole
@@ -871,6 +877,7 @@ type ParseResult struct {
     Dependencies     []Dependency
     Declarations     []Declaration
     Replacements     []Replacement // Replace or override directives, not applied
+    Edges            []Edge        // Which package depends on which, for lockfiles that record it
     Registries       []Registry    // Registry redirection configuration, without credentials
     Sources          []Source      // Ordered manifest-level source declarations
     Scripts          map[string][]string // Hook or task names with ordered commands or paths
