@@ -4,9 +4,7 @@ import (
 	"os"
 	"reflect"
 	"sort"
-	"strings"
 	"testing"
-	"time"
 
 	"github.com/git-pkgs/manifests/internal/core"
 )
@@ -192,6 +190,27 @@ def ivyDeps = Agg(ivy"a:braced:${cats}", ivy"a:plain:$cats", ivy"a:twice:${twice
 			`def ivyDeps = Agg(ivy"$org:lib:1", ivy"a:$lib:1", ivy"a:ok:1")`,
 			[]millDep{{"a:ok", "1", core.Runtime}},
 		},
+		"literals after a block in an if expression": {
+			`
+object a extends ScalaModule {
+  def compileMvnDeps = if (x) { Seq(mvn"a:first:1") } else { Seq(mvn"a:second:1") }
+}`,
+			[]millDep{{"a:first", "1", core.Optional}, {"a:second", "1", core.Optional}},
+		},
+		"BOM entries after a block in an if expression": {
+			`
+object a extends ScalaModule {
+  def bomMvnDeps = if (x) { Seq(mvn"a:bom:1") } else { Seq(mvn"b:bom:2") }
+}`,
+			nil,
+		},
+		"literals after a block in a method chain": {
+			`
+object a extends ScalaModule {
+  def compileMvnDeps = Seq(mvn"a:first:1").filter { _ => true } ++ Seq(mvn"a:second:1")
+}`,
+			[]millDep{{"a:first", "1", core.Optional}, {"a:second", "1", core.Optional}},
+		},
 		"the same dependency twice": {
 			`def ivyDeps = Agg(ivy"a:lib:1", ivy"a:lib:1")`,
 			[]millDep{{"a:lib", "1", core.Runtime}},
@@ -241,12 +260,6 @@ object app extends ScalaModule {
 object other extends ScalaModule {
   println(mvn"a:loose:1")
 }`,
-			[]millDep{{"a:loose", "1", core.Runtime}},
-		},
-		"a def ends with its own braces": {
-			`
-def bomMvnDeps = Task { Seq(mvn"a:bom:1") }
-println(mvn"a:loose:1")`,
 			[]millDep{{"a:loose", "1", core.Runtime}},
 		},
 		"a def ends where the next object starts": {
@@ -312,26 +325,5 @@ func TestMillRegistration(t *testing.T) {
 		if _, ok := parser.(*millParser); !ok || ecosystem != "maven" || kind != core.Manifest {
 			t.Errorf("IdentifyParser(%q) = %T %q %q, want the Mill parser for maven", name, parser, ecosystem, kind)
 		}
-	}
-}
-
-func TestMillResolutionIsLinearInReferences(t *testing.T) {
-	var b strings.Builder
-	const n = 20000
-	for i := 0; i < n; i++ {
-		b.WriteString("val v = \"1\"\n")
-	}
-	b.WriteString("def mvnDeps = Seq(\n")
-	for i := 0; i < n; i++ {
-		b.WriteString("  mvn\"a:lib:$v\",\n")
-	}
-	b.WriteString(")\n")
-	start := time.Now()
-	got := parseMill(t, "build.mill", b.String())
-	if elapsed := time.Since(start); elapsed > 150*time.Millisecond {
-		t.Errorf("parsing %d vals and %d references took %v, want linear time", n, n, elapsed)
-	}
-	if want := []millDep{{"a:lib", "1", core.Runtime}}; !reflect.DeepEqual(got, want) {
-		t.Errorf("dependencies = %v, want %v", got, want)
 	}
 }

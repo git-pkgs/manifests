@@ -86,15 +86,13 @@ func millScope(def string, test bool) (core.Scope, bool) {
 	return core.Runtime, true
 }
 
-// millVal is the value of a name defined as a plain string. A name with a
-// definition that is not a plain string, or with two different values, is not known.
+// millVal is the value of a name defined as a plain string.
 type millVal struct {
 	value string
 	known bool
 }
 
-// defineMillVal records a definition of name. value is "" with plain false for a
-// definition that is a call, an expression or a var.
+// defineMillVal records a definition of name.
 func defineMillVal(vals map[string]millVal, name, value string, plain bool) {
 	prev, seen := vals[name]
 	if !plain || seen && (!prev.known || prev.value != value) {
@@ -104,8 +102,7 @@ func defineMillVal(vals map[string]millVal, name, value string, plain bool) {
 	vals[name] = millVal{value: value, known: true}
 }
 
-// resolveMillVars replaces $name and ${name} with the value of a name whose
-// definitions are all the same plain string, and leaves any other interpolation in place.
+// resolveMillVars replaces $name and ${name} whose value is known.
 func resolveMillVars(spec string, vals map[string]millVal) string {
 	return millVarRegex.ReplaceAllStringFunc(spec, func(match string) string {
 		m := millVarRegex.FindStringSubmatch(match)
@@ -129,8 +126,7 @@ func scanMill(text string) ([]millLiteral, map[string]millVal) {
 	capturing := false // between object, class or trait and its opening brace
 	parens := 0
 	def := ""
-	defDepth := 0      // brace depth the current def was declared at
-	defOpened := false // a brace has opened inside the current def
+	defDepth := 0 // brace depth the current def was declared at
 
 	inTest := func() bool { return len(testStack) > 0 && testStack[len(testStack)-1] }
 
@@ -173,7 +169,7 @@ func scanMill(text string) ([]millLiteral, map[string]millVal) {
 				if def == "" || len(testStack) <= defDepth {
 					def = ""
 					if word == "def" {
-						def, defDepth, defOpened = millNextIdent(text, j), len(testStack), false
+						def, defDepth = millNextIdent(text, j), len(testStack)
 					}
 				}
 				if name := millNextIdent(text, j); name != "" {
@@ -195,16 +191,13 @@ func scanMill(text string) ([]millLiteral, map[string]millVal) {
 				capturing = false
 			}
 			testStack = append(testStack, test)
-			if def != "" && len(testStack) > defDepth {
-				defOpened = true
-			}
 			i++
 		case c == '}':
 			if len(testStack) > 0 {
 				testStack = testStack[:len(testStack)-1]
 			}
-			if def != "" && (len(testStack) < defDepth || defOpened && len(testStack) == defDepth) {
-				def, defOpened = "", false
+			if def != "" && len(testStack) < defDepth {
+				def = ""
 			}
 			i++
 		case c == '(' && capturing:
@@ -246,8 +239,7 @@ func skipMillLine(text string, i int) int {
 	return len(text)
 }
 
-// skipMillBlockComment returns the index after the block comment that starts at
-// i. Scala block comments nest.
+// skipMillBlockComment returns the index after the nested block comment at i.
 func skipMillBlockComment(text string, i int) int {
 	depth := 0
 	for j := i; j+1 < len(text); {
@@ -311,8 +303,7 @@ func skipMillBackticks(text string, i int) int {
 	return len(text)
 }
 
-// skipMillInterpolation returns the index after the } that closes the { at i,
-// stepping over strings, character literals and comments that hold braces.
+// skipMillInterpolation returns the index after the } that closes the { at i.
 func skipMillInterpolation(text string, i int) int {
 	depth := 0
 	for j := i; j < len(text); {
@@ -378,8 +369,7 @@ func readMillInterpolated(text string, start int) (string, int) {
 	return text[bodyStart:], len(text)
 }
 
-// millHasParams reports whether the def name that follows the keyword ending at
-// i takes parameters, so its right-hand side is not a constant.
+// millHasParams reports whether the def named after the keyword ending at i takes parameters.
 func millHasParams(text string, i int) bool {
 	for i < len(text) && (text[i] == ' ' || text[i] == '\t') {
 		i++
