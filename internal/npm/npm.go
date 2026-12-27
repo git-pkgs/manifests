@@ -182,10 +182,14 @@ func (p *npmPackageJSONParser) Parse(filename string, content []byte) (*core.Res
 
 	var deps []core.Dependency
 	var declarations []core.Declaration
-	collectNpmDeclarations(&deps, &declarations, "dependencies", pkg.Dependencies, core.Runtime)
-	collectNpmDeclarations(&deps, &declarations, "devDependencies", pkg.DevDependencies, core.Development)
-	collectNpmDeclarations(&deps, &declarations, "optionalDependencies", pkg.OptionalDependencies, core.Optional)
-	collectNpmDeclarations(&deps, &declarations, "peerDependencies", pkg.PeerDependencies, core.Runtime)
+	var ranges map[string]npmDeclarationRange
+	if len(pkg.Dependencies)+len(pkg.DevDependencies)+len(pkg.OptionalDependencies)+len(pkg.PeerDependencies) > 0 {
+		ranges = npmDeclarationRanges(content)
+	}
+	collectNpmDeclarations(&deps, &declarations, ranges, "dependencies", pkg.Dependencies, core.Runtime)
+	collectNpmDeclarations(&deps, &declarations, ranges, "devDependencies", pkg.DevDependencies, core.Development)
+	collectNpmDeclarations(&deps, &declarations, ranges, "optionalDependencies", pkg.OptionalDependencies, core.Optional)
+	collectNpmDeclarations(&deps, &declarations, ranges, "peerDependencies", pkg.PeerDependencies, core.Runtime)
 
 	return &core.Result{
 		Name:         pkg.Name,
@@ -220,6 +224,7 @@ func npmPublishConfigProvenance(raw json.RawMessage) *bool {
 func collectNpmDeclarations(
 	dependencies *[]core.Dependency,
 	declarations *[]core.Declaration,
+	ranges map[string]npmDeclarationRange,
 	location string,
 	values map[string]any,
 	scope core.Scope,
@@ -248,15 +253,19 @@ func collectNpmDeclarations(
 			Source:    source,
 			Ecosystem: ecosystem,
 		})
+		declarationLocation := location + "/" + url.PathEscape(name)
+		span := ranges[declarationLocation]
 		*declarations = append(*declarations, core.Declaration{
-			Name:      realName,
-			Version:   realVersion,
-			Scope:     scope,
-			Direct:    true,
-			NoPURL:    noPURL,
-			Location:  location + "/" + url.PathEscape(name),
-			Source:    source,
-			Ecosystem: ecosystem,
+			Name:         realName,
+			Version:      realVersion,
+			Scope:        scope,
+			Direct:       true,
+			NoPURL:       noPURL,
+			Location:     declarationLocation,
+			Source:       source,
+			Ecosystem:    ecosystem,
+			NameRange:    span.name,
+			VersionRange: span.version,
 		})
 	}
 }
