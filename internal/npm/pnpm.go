@@ -463,11 +463,11 @@ func trimPnpmPeerSuffix(version string) string {
 	return version
 }
 
-// Decode only importer groups. Packages and snapshots stay in the line scanner.
 // pnpmLocalRoots holds the local file: and link: packages an importer lists, split by whether a
 // devDependencies group or another group lists them.
 type pnpmLocalRoots struct{ dev, runtime []int }
 
+// Decode only importer groups. Packages and snapshots stay in the line scanner.
 func pnpmRequests(text string, packages map[string]int, deps []core.Dependency) pnpmLocalRoots {
 	var local pnpmLocalRoots
 	var block strings.Builder
