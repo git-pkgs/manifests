@@ -63,6 +63,7 @@ func main() {
 | docker | Dockerfile, Dockerfile.*, docker-compose.yml, docker-compose.yaml, compose.yml, compose.yaml | |
 | dub | dub.json, dub.sdl | |
 | elm | elm.json, elm-package.json | |
+| flix | flix.toml | |
 | gem | Gemfile, gems.rb, *.gemspec | Gemfile.lock, gems.locked |
 | git | .gitmodules | |
 | github-actions | .github/workflows/*.yml, .github/workflows/*.yaml, action.yml, action.yaml | .github/workflows/actions.lock |
@@ -346,6 +347,22 @@ replacement can install a different source than the declared repository.
 **bun.lockb:** the binary lockfile Bun wrote before `bun.lock` is read directly, without running Bun. Only format 2 is accepted, which is the only one Bun 1.x reads. Registry packages carry their version, tarball URL and integrity. GitHub, Git and tarball URL packages carry a `Source` with the resolved commit or URL and no `Version`. Packages the root or a workspace depends on are `Direct`. Scope comes from the paths that reach a package from a workspace: `runtime` when one avoids dev and optional edges, `optional` when one avoids dev edges and `development` otherwise. The root, workspaces and local `file:` and `link:` packages are skipped.
 
 **Supplement files:** go.sum is parsed as a supplement rather than a lockfile. It provides integrity hashes that can be matched against go.mod dependencies by name and version, but it doesn't represent a standalone dependency tree.
+
+**Flix:** The package name in `flix.toml` keeps the full `github:owner/repo`
+identifier used by dependents. It falls back to the legacy name if no
+repository is given.
+The manifest lists GitHub packages as version strings or inline
+tables. A local `mount` does not change the `github:owner/repo` identity.
+Maven dependencies use Maven coordinates and direct JARs keep their download
+URL without a PURL. Parsing does not fetch any of these sources.
+
+Flix's `packages.lock` (format 1) is a `Supplement`. The parser skips
+unrecognized package IDs as Flix does. It keeps every recorded version of
+each recognized package, including versions for which
+only the manifest was read. Each entry keeps the `toml` and optional `fpkg`
+hashes in `Artifacts`. Only the archive hash populates `Integrity`. Match
+entries by name and version. The file does not identify the selected version
+or which dependencies are direct.
 
 **Config files:** package manager configuration that redirects installs to another registry is parsed with kind `config` and fills `Registries` instead of `Dependencies`. `.npmrc` is a config file too and still reports `Publication.Provenance`.
 
@@ -672,7 +689,7 @@ with no recorded source keep a `cran` PURL.
 
 Parsers that do not preserve source locations leave `Declarations` empty.
 Declarations are available for `package.json`, Cargo manifests, `go.mod`, Python
-requirements files, `pyproject.toml`, GitHub Actions workflows, `gleam.toml`,
+requirements files, `pyproject.toml`, GitHub Actions workflows, `gleam.toml`, `flix.toml`,
 `pom.xml`, Gradle version catalogs, Gradle module metadata, Ivy-style
 `dependencies.properties`, NuGet project and package files,
 `Directory.Packages.props`, pnpm catalogs in `pnpm-workspace.yaml`, Chef
