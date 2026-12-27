@@ -77,7 +77,7 @@ func main() {
 | julia | Project.toml, REQUIRE | Manifest.toml |
 | lean | lakefile.toml, lakefile.lean | lake-manifest.json |
 | luarocks | *.rockspec | |
-| maven | pom.xml, ivy.xml, build.gradle, build.gradle.kts, build.sbt, *.pom, dependencies.properties (*-dependencies.properties), libs.versions.toml (*.versions.toml), *-<version>.module (build/publications/*/module.json) | gradle.lockfile, gradle-dependencies-q.txt, maven-resolved-dependencies.txt, maven.graph.json, verification-metadata.xml, dependencies.lock, gradle-html-dependency-report.js, dependencies-*.dot, *-compile.xml, *-test.xml, *-runtime.xml, *-provided.xml, build.sbt.lock |
+| maven | pom.xml, ivy.xml, build.gradle, build.gradle.kts, build.sbt, build.mill, build.sc, *.pom, dependencies.properties (*-dependencies.properties), libs.versions.toml (*.versions.toml), *-<version>.module (build/publications/*/module.json) | gradle.lockfile, gradle-dependencies-q.txt, maven-resolved-dependencies.txt, maven.graph.json, verification-metadata.xml, dependencies.lock, gradle-html-dependency-report.js, dependencies-*.dot, *-compile.xml, *-test.xml, *-runtime.xml, *-provided.xml, build.sbt.lock |
 | nimble | *.nimble | |
 | nix | flake.nix | flake.lock, sources.json |
 | pre-commit | .pre-commit-config.yaml, prek.toml | |
