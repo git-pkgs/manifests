@@ -334,11 +334,9 @@ replacement can install a different source than the declared repository.
 | Package.resolved | | | | |
 | apm.lock.yaml, apm.lock | | ✓ | ✓ | ✓ |
 
-**Nix sources**
-
-Pass the path including the parent directory. `nix/sources.json`
-is a niv lockfile and `npins/sources.json` is an npins lockfile, at any depth.
-A bare `sources.json` no longer identifies a Nix lockfile. For npins, the
+**nix/sources.json, npins/sources.json:** pass the path including the parent
+directory. `nix/sources.json` is a niv lockfile and `npins/sources.json` is an
+npins lockfile, at any depth. A bare `sources.json` is not identified. For npins, the
 repository owner and name or GitLab project path identify the dependency,
 falling back to the pin key. The resolved revision takes precedence over the
 pin's version. Container pins use the image digest. A channel without a
