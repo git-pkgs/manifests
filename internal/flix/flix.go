@@ -75,15 +75,14 @@ func (manifestParser) Parse(filename string, content []byte) (*core.Result, erro
 		}
 	}
 
-	// Flix uses the published repository as the display name. Only fall
-	// back to a legacy name if the manifest does not give a repository.
+	// Keep the full repository ID so it matches the name used by dependents.
 	pkg := manifest.Package
 	name, _ := pkg.Name.(string)
 	if pkg.Repository != "" {
 		if !githubID.MatchString(pkg.Repository) {
 			return nil, &core.ParseError{Filename: filename, Err: fmt.Errorf("invalid Flix repository %q", pkg.Repository)}
 		}
-		name = strings.TrimPrefix(pkg.Repository, "github:")
+		name = pkg.Repository
 	}
 	result := &core.Result{Name: name, Version: pkg.Version}
 	if pkg.License != "" {

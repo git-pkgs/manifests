@@ -30,7 +30,7 @@ func TestFlixIdentifyAndDiscover(t *testing.T) {
 
 func TestFlixManifest(t *testing.T) {
 	result := parseFixture(t, "testdata/flix/flix.toml", "flix.toml")
-	if result.Ecosystem != "flix" || result.Kind != Manifest || result.Name != "acme/trail-map" || result.Version != "0.2.0" {
+	if result.Ecosystem != "flix" || result.Kind != Manifest || result.Name != "github:acme/trail-map" || result.Version != "0.2.0" {
 		t.Errorf("got %s %s %q %q", result.Ecosystem, result.Kind, result.Name, result.Version)
 	}
 	if !slices.Equal(result.Licenses, []string{"Apache-2.0"}) {
@@ -82,9 +82,9 @@ func TestFlixRepositoryIdentity(t *testing.T) {
 	const prefix = "[package]\nversion = \"0.2.0\"\nflix = \"0.66.0\"\n"
 	const repo = `repository = "github:acme/trail-map"`
 	for _, tc := range []struct{ fields, name string }{
-		{repo, "acme/trail-map"},
-		{"name = \"local\"\n" + repo, "acme/trail-map"},
-		{"name = 1\n" + repo, "acme/trail-map"},
+		{repo, "github:acme/trail-map"},
+		{"name = \"local\"\n" + repo, "github:acme/trail-map"},
+		{"name = 1\n" + repo, "github:acme/trail-map"},
 		{`name = "legacy"`, "legacy"},
 		{"", ""},
 	} {
@@ -158,6 +158,8 @@ func TestFlixPackagesLockIgnoresUnrecognizedIDs(t *testing.T) {
 version = 1
 [packages."unknown:acme/old"."1.0.0"]
 toml = "unrecognized"
+[packages."github:acme/geo.js"."1.0.0"]
+toml = "invalid"
 [packages."github:acme/geo"."1.3.2"]
 toml = "sha256:553a2d7f33a1aacc3add71a9cb8f851161ce2e938a38ae0ac2fb374175384300"
 `))

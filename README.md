@@ -348,8 +348,9 @@ replacement can install a different source than the declared repository.
 
 **Supplement files:** go.sum is parsed as a supplement rather than a lockfile. It provides integrity hashes that can be matched against go.mod dependencies by name and version, but it doesn't represent a standalone dependency tree.
 
-**Flix:** The package name in `flix.toml` comes from the published repository
-(`owner/repo`), falling back to the legacy name if no repository is given.
+**Flix:** The package name in `flix.toml` keeps the full `github:owner/repo`
+identifier used by dependents. It falls back to the legacy name if no
+repository is given.
 The manifest lists GitHub packages as version strings or inline
 tables. A local `mount` does not change the `github:owner/repo` identity.
 Maven dependencies use Maven coordinates and direct JARs keep their download
