@@ -364,7 +364,6 @@ func (p *cargoLockParser) Parse(filename string, content []byte) (*core.Result, 
 			current.checksum = v
 		} else if rest, ok := strings.CutPrefix(line, "dependencies = ["); ok {
 			if list, closed := strings.CutSuffix(strings.TrimSpace(rest), "]"); closed {
-				// The whole list is on this line.
 				current.dependencies = append(current.dependencies, quotedEntries(list)...)
 			} else {
 				current.dependencies = append(current.dependencies, quotedEntries(rest)...)
