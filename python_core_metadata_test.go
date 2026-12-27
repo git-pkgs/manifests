@@ -400,6 +400,24 @@ func TestCoreMetadataNestedMarkerLimit(t *testing.T) {
 	}
 }
 
+func TestCoreMetadataNestedLogicalMarkers(t *testing.T) {
+	for _, op := range []string{"or", "and"} {
+		for _, tc := range []struct {
+			depth int
+			want  Scope
+		}{{64, Test}, {65, Runtime}} {
+			marker := strings.Repeat(`(extra == "test" `+op+" ", tc.depth) + `extra == "test"` + strings.Repeat(")", tc.depth)
+			result, err := Parse("PKG-INFO", []byte("Name: old\nRequires-Dist: a; "+marker+"\n"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(result.Dependencies) != 1 || result.Dependencies[0].Scope != tc.want {
+				t.Errorf("%s depth %d: expected one dependency with scope %v", op, tc.depth, tc.want)
+			}
+		}
+	}
+}
+
 func TestCoreMetadataLegacyUnknownFields(t *testing.T) {
 	data := "Name: old\nSummary: UNKNOWN\nHome-page: UNKNOWN\nLicense: UNKNOWN\nDescription: UNKNOWN\n"
 	result, err := Parse("PKG-INFO", []byte(data))

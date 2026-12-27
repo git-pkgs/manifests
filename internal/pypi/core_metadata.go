@@ -332,8 +332,9 @@ func parseCoreMetadataProjectURL(value string) (core.Link, bool) {
 // environment marker when every branch requires an extra (extra == "...").
 // The marker itself is never evaluated or modified.
 func coreMetadataDependencyScope(marker string) core.Scope {
-	extras, ok := markerRequiredExtras(marker)
-	if !ok || len(extras) == 0 {
+	var exceeded bool
+	extras, ok := markerRequiredExtras(marker, 0, &exceeded)
+	if exceeded || !ok || len(extras) == 0 {
 		return core.Runtime
 	}
 	scope := optionalGroupScope(extras[0])
@@ -345,7 +346,12 @@ func coreMetadataDependencyScope(marker string) core.Scope {
 	return scope
 }
 
-func markerRequiredExtras(expr string) ([]string, bool) {
+func markerRequiredExtras(expr string, depth int, exceeded *bool) ([]string, bool) {
+	// Limit rescans even when logical operators separate nested groups.
+	if depth > 64 {
+		*exceeded = true
+		return nil, false
+	}
 	expr = stripOuterParens(strings.TrimSpace(expr))
 	if expr == "" {
 		return nil, false
@@ -354,7 +360,7 @@ func markerRequiredExtras(expr string) ([]string, bool) {
 	if branches := splitMarkerLogical(expr, "or"); len(branches) > 1 {
 		var extras []string
 		for _, branch := range branches {
-			branchExtras, ok := markerRequiredExtras(branch)
+			branchExtras, ok := markerRequiredExtras(branch, depth+1, exceeded)
 			if !ok {
 				return nil, false
 			}
@@ -366,7 +372,11 @@ func markerRequiredExtras(expr string) ([]string, bool) {
 	if branches := splitMarkerLogical(expr, "and"); len(branches) > 1 {
 		var extras []string
 		for _, branch := range branches {
-			if branchExtras, ok := markerRequiredExtras(branch); ok {
+			branchExtras, ok := markerRequiredExtras(branch, depth+1, exceeded)
+			if *exceeded {
+				return nil, false
+			}
+			if ok {
 				extras = append(extras, branchExtras...)
 			}
 		}
