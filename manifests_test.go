@@ -45,6 +45,7 @@ func TestParseAllEcosystems(t *testing.T) {
 		{"helm requirements.lock", "testdata/helm/legacy/requirements.lock", "helm", Lockfile},
 		{"nix flake.lock", "testdata/nix/flake.lock", "nix", Lockfile},
 		{"vagrant Vagrantfile", "testdata/vagrant/Vagrantfile", "vagrant", Manifest},
+		{"terraform .terraform.lock.hcl", "testdata/terraform/.terraform.lock.hcl", "terraform", Lockfile},
 		{"hackage stack.yaml", "testdata/hackage/stack.yaml", "hackage", Manifest},
 		{"hex rebar.config", "testdata/rebar/rebar.config", "hex", Manifest},
 		{"clojars deps.edn", "testdata/clojure/deps.edn", "clojars", Manifest},
@@ -94,7 +95,7 @@ func TestEcosystems(t *testing.T) {
 		seen[e] = true
 	}
 
-	for _, want := range []string{"npm", "gem", "cargo", "golang", "pypi", "maven", "chef", "helm", "vagrant", "octave"} {
+	for _, want := range []string{"npm", "gem", "cargo", "golang", "pypi", "maven", "chef", "helm", "vagrant", "octave", "terraform"} {
 		if !slices.Contains(got, want) {
 			t.Errorf("Ecosystems() missing %q", want)
 		}

@@ -49,6 +49,10 @@ var benchmarkFixtures = map[string][]string{
 		"testdata/nuget/example.csproj",
 		"testdata/nuget/packages.config",
 	},
+	// HCL parsers
+	"hcl": {
+		"testdata/terraform/.terraform.lock.hcl",
+	},
 	// Line-based/regex parsers
 	"regex": {
 		"testdata/gem/Gemfile",

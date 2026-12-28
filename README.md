@@ -88,6 +88,7 @@ func main() {
 | pypi | requirements.txt, *requirements*.in, requirements/**/*.in, Pipfile, pyproject.toml, setup.py, setup.cfg | Pipfile.lock, poetry.lock, pdm.lock, uv.lock, pip-dependency-graph.json, pip-resolved-dependencies.txt, pylock.toml, pylock.*.toml, pip-inspect.deplock |
 | rpm | *.spec | |
 | swift | Package.swift, Package@swift-*.swift | Package.resolved |
+| terraform | | .terraform.lock.hcl |
 | vagrant | Vagrantfile | |
 | vcpkg | vcpkg.json, ports/*/CONTROL | |
 
@@ -342,6 +343,7 @@ replacement can install a different source than the declared repository.
 | lake-manifest.json | ✓ | | | ✓ |
 | Package.resolved | | | | |
 | apm.lock.yaml, apm.lock | | ✓ | ✓ | ✓ |
+| .terraform.lock.hcl | ✓ | | ✓ | |
 
 **nix/sources.json, npins/sources.json:** pass the path including the parent
 directory. `nix/sources.json` is a niv lockfile and `npins/sources.json` is an
@@ -380,6 +382,26 @@ only the manifest was read. Each entry keeps the `toml` and optional `fpkg`
 hashes in `Artifacts`. Only the archive hash populates `Integrity`. Match
 entries by name and version. The file does not identify the selected version
 or which dependencies are direct.
+
+**Terraform and OpenTofu:** `.terraform.lock.hcl`, written by `terraform init`
+and `tofu init`, is read as HCL without evaluating any expression. Templates
+and heredocs, which a generated lock never contains, are a parse error rather
+than a guess. Each `provider "<hostname>/<namespace>/<type>"` block is one
+dependency named `<namespace>/<type>`, with its `version` and with
+`https://<hostname>` as `RegistryURL`. Its PURL is
+`pkg:terraform/<namespace>/<type>@<version>`, plus a `repository_url`
+qualifier for any host but `registry.terraform.io`, such as
+`registry.opentofu.org`. A non-empty `constraints` value, the combined
+constraints from the configuration, is a `Requests` entry located as
+`provider/<address>`, path escaped. Every `h1:` hash (the unpacked provider
+package) and `zh:` hash (the SHA-256 of its zip archive) is kept in
+`Artifacts` with the role `package` or `zip`. A provider version has one
+package per platform and the file does not record which hash belongs to
+which, so `Integrity` is left empty. As Terraform does, the parser skips
+`module` blocks, providers without a `version`, addresses that are not in
+normalized `hostname/namespace/type` form, built-in and legacy providers and
+any later lock for a provider already seen. The file does not record which
+providers are direct.
 
 **Config files:** package manager configuration that redirects installs to another registry is parsed with kind `config` and fills `Registries` instead of `Dependencies`. `.npmrc` is a config file too and still reports `Publication.Provenance`.
 
