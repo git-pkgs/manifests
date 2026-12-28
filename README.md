@@ -85,7 +85,7 @@ func main() {
 | nuget | *.csproj, *.vbproj, *.fsproj, *.nuspec, packages.config, Directory.Packages.props, Project.json | packages.lock.json, paket.lock, project.assets.json, *.deps.json, Project.lock.json |
 | opam | opam, *.opam | |
 | pub | pubspec.yaml | pubspec.lock |
-| pypi | requirements.txt, *requirements*.in, requirements/**/*.in, Pipfile, pyproject.toml, setup.py, setup.cfg | Pipfile.lock, poetry.lock, pdm.lock, uv.lock, pip-dependency-graph.json, pip-resolved-dependencies.txt, pylock.toml, pylock.*.toml, pip-inspect.deplock |
+| pypi | requirements.txt, *requirements*.in, requirements/**/*.in, Pipfile, pyproject.toml, setup.py, setup.cfg, pants.toml | Pipfile.lock, poetry.lock, pdm.lock, uv.lock, pip-dependency-graph.json, pip-resolved-dependencies.txt, pylock.toml, pylock.*.toml, pip-inspect.deplock |
 | rpm | *.spec | |
 | swift | Package.swift, Package@swift-*.swift | Package.resolved |
 | terraform | | .terraform.lock.hcl |
@@ -440,7 +440,7 @@ explicitly empty constraint has an entry, while a missing declaration has none.
 
 The parsers read npm `engines` and `packageManager`, Go `go` and `toolchain`,
 Python `requires-python` and `python_requires`, Cargo `rust-version` (runtime) and `edition`,
-and Ruby `required_ruby_version`. For example, `pnpm@9.1.0` gives name `pnpm`
+Pants `pants_version` (toolchain) and Ruby `required_ruby_version`. For example, `pnpm@9.1.0` gives name `pnpm`
 and constraint `9.1.0`. Go toolchain values keep their `go` prefix.
 
 ### Identify
@@ -629,14 +629,14 @@ type Declaration struct {
 Python requirements written as PEP 508 strings keep their extras and
 environment marker. This covers `requirements.txt`, the `[project]`
 dependencies, optional dependencies and `build-system.requires` of
-`pyproject.toml`, `setup.cfg` and `setup.py`. For the requirement below, `Name` is `requests` and `Version` is
+`pyproject.toml`, `setup.cfg`, `setup.py` and Pants plugins. For the requirement below, `Name` is `requests` and `Version` is
 `>=2`, while `Extras` is `["socks"]` and `Marker` is `python_version < '3.12'`:
 
 ```text
 requests[socks]>=2; python_version < '3.12'
 ```
 
-The formats that report declarations (`requirements.txt` and `pyproject.toml`)
+The formats that report declarations (`requirements.txt`, `pyproject.toml` and `pants.toml`)
 set the same fields there, with the whole string in `Requirement`. Markers are
 not evaluated, so a package listed twice under different markers gives two
 entries. A direct reference such as `pip @ https://...` has an empty `Version`.
@@ -646,6 +646,12 @@ continuations are not part of the requirement.
 `pyproject.toml` reports each `build-system.requires` entry with `build` scope
 and a declaration under `build-system/requires`. The `build-backend` value is
 a module path rather than a package, so it is not recorded.
+
+In [`pants.toml`](https://v2.pantsbuild.org/stable/reference/global-options#plugins),
+`[GLOBAL]` entries in `plugins` and `plugins.add` have `build` scope. Direct
+references retain their source and omit the PyPI PURL. The parser skips
+`plugins.remove` and `backend_packages`, which lists Python modules that
+may already be built in or supplied by the project.
 
 `*requirements*.in` and `requirements/**/*.in` files are pip-tools inputs and
 use the `requirements.txt` parser, so `-c` and `-r` lines are skipped. Named
@@ -731,7 +737,7 @@ with no recorded source keep a `cran` PURL.
 
 Parsers that do not preserve source locations leave `Declarations` empty.
 Declarations are available for `package.json`, Cargo manifests, `go.mod`, Python
-requirements files, `pyproject.toml`, GitHub Actions workflows, `gleam.toml`, `flix.toml`,
+requirements files, `pyproject.toml`, `pants.toml`, GitHub Actions workflows, `gleam.toml`, `flix.toml`,
 `pom.xml`, Gradle version catalogs, Gradle module metadata, Ivy-style
 `dependencies.properties`, OSGi `META-INF/MANIFEST.MF`, NuGet project and package files,
 `Directory.Packages.props`, pnpm catalogs in `pnpm-workspace.yaml`, Chef
