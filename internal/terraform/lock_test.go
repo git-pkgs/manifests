@@ -21,6 +21,20 @@ func TestLockableProvider(t *testing.T) {
 		"terraform.io/builtin/terraform":            {},
 		"registry.terraform.io//aws":                {},
 		"bad host/hashicorp/aws":                    {},
+		"user:s3cret@tf.example.com/acme/internal":  {},
+		"tf.example.com?x=1/acme/internal":          {},
+		"tf.example.com#frag/acme/internal":         {},
+		"tf.example.com:notaport/acme/internal":     {},
+		"..%2f/acme/internal":                       {},
+		`tf.example.com\evil/acme/internal`:         {},
+		"tf.example.com:0/acme/internal":            {},
+		"tf.example.com:65536/acme/internal":        {},
+		"tf.example.com:08443/acme/internal":        {},
+		"tf.example.com:8443:1/acme/internal":       {},
+		"-tf.example.com/acme/internal":             {},
+		"tf..example.com/acme/internal":             {},
+		"localhost:8080/acme/internal":              {"localhost:8080", "acme/internal"},
+		"xn--bcher-kva.example/acme/internal":       {"xn--bcher-kva.example", "acme/internal"},
 	}
 	for addr, want := range tests {
 		host, name, ok := lockableProvider(addr)

@@ -400,7 +400,10 @@ package per platform and the file does not record which hash belongs to
 which, so `Integrity` is left empty. As Terraform does, the parser skips
 `module` blocks, providers without a `version`, addresses that are not in
 normalized `hostname/namespace/type` form, built-in and legacy providers and
-any later lock for a provider already seen. The file does not record which
+any later lock for a provider already seen. The hostname must be lowercase
+dot-separated labels of letters, digits and hyphens with an optional numeric
+port, so userinfo, a query, a fragment or a percent-escape never reaches
+`RegistryURL` or the PURL. The file does not record which
 providers are direct.
 
 **Config files:** package manager configuration that redirects installs to another registry is parsed with kind `config` and fills `Registries` instead of `Dependencies`. `.npmrc` is a config file too and still reports `Publication.Provenance`.

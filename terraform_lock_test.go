@@ -1,8 +1,10 @@
 package manifests
 
 import (
+	"encoding/json"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -53,6 +55,9 @@ func TestTerraformLockIdentifyAndParse(t *testing.T) {
 			"acme/internal", "0.4.1", "pkg:terraform/acme/internal@0.4.1?repository_url=https:%2F%2Ftf.example.com", "https://tf.example.com",
 			nil, nil,
 		},
+	}
+	if b, _ := json.Marshal(got); strings.Contains(string(b), "s3cret") {
+		t.Errorf("credentials from a provider host leaked into the result: %s", b)
 	}
 	for i, w := range want {
 		dep := got.Dependencies[i]

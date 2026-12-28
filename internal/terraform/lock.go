@@ -3,6 +3,7 @@ package terraform
 
 import (
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/git-pkgs/manifests/internal/core"
@@ -65,7 +66,7 @@ func (p *lockParser) Parse(filename string, content []byte) (*core.Result, error
 // the built-in and legacy providers Terraform does not lock.
 func lockableProvider(addr string) (host, name string, ok bool) {
 	parts := strings.Split(addr, "/")
-	if len(parts) != 3 || parts[0] == "" || strings.ToLower(parts[0]) != parts[0] || strings.ContainsAny(parts[0], " \t") {
+	if len(parts) != 3 || !isProviderHost(parts[0]) {
 		return "", "", false
 	}
 	if !isProviderPart(parts[1]) || !isProviderPart(parts[2]) || parts[1] == "-" {
@@ -75,6 +76,24 @@ func lockableProvider(addr string) (host, name string, ok bool) {
 		return "", "", false
 	}
 	return parts[0], parts[1] + "/" + parts[2], true
+}
+
+// isProviderHost accepts a normalized hostname of dot-separated labels with an
+// optional numeric port, so no userinfo, query, fragment or escape reaches RegistryURL.
+func isProviderHost(host string) bool {
+	if name, port, ok := strings.Cut(host, ":"); ok {
+		n, err := strconv.Atoi(port)
+		if err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port {
+			return false
+		}
+		host = name
+	}
+	for _, label := range strings.Split(host, ".") {
+		if !isProviderPart(label) || strings.HasPrefix(label, "-") || strings.HasSuffix(label, "-") {
+			return false
+		}
+	}
+	return true
 }
 
 func isProviderPart(part string) bool {

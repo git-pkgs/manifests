@@ -33,6 +33,10 @@ provider "terraform.io/builtin/terraform" {
   version = "1.0.0"
 }
 
+provider "user:s3cret@tf.example.com/acme/leak" {
+  version = "1.0.0"
+}
+
 provider "registry.terraform.io/HashiCorp/Null" {
   version = "3.2.0"
 }
