@@ -1,0 +1,28 @@
+name = "weather"
+version = "0.3.0"
+license = "MIT"
+
+[dependencies]
+grid.namespace = "science"
+grid.v = "1.4.2"
+io = { path = "../io" }
+openmp = "*"
+units = { git = "https://example.org/units.git", tag = "v1.0.0" }
+
+[dev-dependencies]
+test-drive = { git = "https://example.org/test-drive.git", rev = "b79aa45" }
+
+[[executable]]
+name = "forecast"
+[executable.dependencies]
+cli = { git = "https://example.org/cli", branch = "main" }
+
+[[example]]
+name = "plot"
+[example.dependencies]
+plotter.namespace = "graphics"
+
+[[test]]
+name = "read"
+[test.dependencies]
+io = { path = "test/io" }

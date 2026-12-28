@@ -25,6 +25,7 @@ import (
 	_ "github.com/git-pkgs/manifests/internal/dub"
 	_ "github.com/git-pkgs/manifests/internal/elm"
 	_ "github.com/git-pkgs/manifests/internal/flix"
+	_ "github.com/git-pkgs/manifests/internal/fpm"
 	_ "github.com/git-pkgs/manifests/internal/gem"
 	_ "github.com/git-pkgs/manifests/internal/git"
 	_ "github.com/git-pkgs/manifests/internal/github_actions"
