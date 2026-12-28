@@ -66,11 +66,12 @@ func init() {
 		core.AnyMatch(core.ExactMatch("pylock.toml"), core.CustomMatch(namedPylockMatch)))
 }
 
-// requirementsDirInMatch matches requirements/**/*.in, the pip-tools input
-// files kept under a requirements directory at any depth.
+// requirementsDirInMatch matches requirements/**/*.in and requirements/**/*.txt,
+// the pip-tools input and pip requirements files kept under a requirements
+// directory at any depth.
 func requirementsDirInMatch(filename string) bool {
 	name := filepath.ToSlash(filename)
-	if !strings.HasSuffix(name, ".in") {
+	if !strings.HasSuffix(name, ".in") && !strings.HasSuffix(name, ".txt") {
 		return false
 	}
 	dir := path.Dir(name)

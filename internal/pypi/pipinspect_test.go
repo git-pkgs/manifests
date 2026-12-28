@@ -81,13 +81,18 @@ func TestPipInspectInvalidJSON(t *testing.T) {
 
 func TestRequirementsDirInMatch(t *testing.T) {
 	for name, want := range map[string]bool{
-		"requirements/test.in":             true,
-		"requirements/ci/lint.in":          true,
-		"services/api/requirements/dev.in": true,
-		"requirements/test.txt":            false,
-		"requirements.in/dev.txt":          false,
-		"dev.in":                           false,
-		"myrequirements/dev.in":            false,
+		"requirements/test.in":               true,
+		"requirements/ci/lint.in":            true,
+		"services/api/requirements/dev.in":   true,
+		"requirements/test.txt":              true,
+		"requirements/ci/lint.txt":           true,
+		"services/api/requirements/base.txt": true,
+		"requirements.txt/dev.txt":           false,
+		"myrequirements/dev.txt":             false,
+		"services/api/requirements/base.md":  false,
+		"requirements.in/dev.txt":            false,
+		"dev.in":                             false,
+		"myrequirements/dev.in":              false,
 	} {
 		if got := requirementsDirInMatch(name); got != want {
 			t.Errorf("requirementsDirInMatch(%q) = %v, want %v", name, got, want)
