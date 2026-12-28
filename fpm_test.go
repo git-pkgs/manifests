@@ -97,17 +97,47 @@ name = "demo"
 threads.dependencies.openmp = "*"
 fast.linux.dependencies.math = { path = "fastmath" }
 fast.linux.flags = "-O3"
+demos.example = [{ name = "demo", dependencies.plot = { git = "https://example.org/plot" } }]
+extra.test = [{ name = "t", dependencies.test-drive = { git = "https://example.org/td" } }]
+extra.executable = [{ name = "e", dependencies.cli = { path = "cli" } }]
+[[features.fast.linux.test]]
+name = "first"
+[[features.fast.linux.test]]
+name = "second"
+[features.fast.linux.test.dependencies]
+mpi = "*"
 `))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Dependencies) != 2 || len(got.Declarations) != 2 {
+	want := []struct {
+		location, marker string
+		scope            Scope
+	}{
+		{"features/demos/example/0/dependencies/plot", "features.demos", Development},
+		{"features/extra/executable/0/dependencies/cli", "features.extra", Optional},
+		{"features/extra/test/0/dependencies/test-drive", "features.extra", Test},
+		{"features/fast/linux/dependencies/math", "features.fast.linux", Optional},
+		{"features/fast/linux/test/1/dependencies/mpi", "features.fast.linux", Test},
+		{"features/threads/dependencies/openmp", "features.threads", Optional},
+	}
+	if len(got.Dependencies) != len(want) || len(got.Declarations) != len(want) {
 		t.Fatalf("conditional dependencies: %+v", got.Dependencies)
 	}
-	for i, marker := range []string{"features.fast.linux", "features.threads"} {
+	for i, w := range want {
 		d, decl := got.Dependencies[i], got.Declarations[i]
-		if d.Scope != Optional || decl.Scope != Optional || d.Marker != marker || decl.Marker != marker {
-			t.Errorf("got %+v and %+v, want an optional dependency marked %q", d, decl, marker)
+		if d.Scope != w.scope || decl.Scope != w.scope || d.Marker != w.marker || decl.Marker != w.marker || decl.Location != w.location {
+			t.Errorf("got %+v and %+v, want %+v", d, decl, w)
 		}
+	}
+}
+
+func TestFPMVersionFile(t *testing.T) {
+	got, err := Parse("fpm.toml", []byte(`version = "VERSION"`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Version != "" {
+		t.Errorf("got version %q from a filename", got.Version)
 	}
 }

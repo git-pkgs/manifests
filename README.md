@@ -372,10 +372,12 @@ development, and test dependencies as test. Registry entries keep their
 namespace in `Source.Value` and their declared `v` in `Version`. Git URLs,
 branches, tags, revisions and local paths stay in `Source`. A metapackage
 keeps its explicit `*`. Requested features appear in `Extras`. Dependencies
-enabled by a feature are optional and carry its path in `Marker`, including
-any compiler or platform condition such as `features.fast.linux`. The parser
-keeps the package version as written, without reading a referenced file.
-It does not fetch dependencies or assign PURLs.
+enabled by a feature carry its path in `Marker`, including any compiler or
+platform condition such as `features.fast.linux`. Feature dependencies and
+feature executables are optional, while examples and tests retain their
+development and test scopes. The parser reports the package version only
+when it starts with a digit. It does not read version files, fetch
+dependencies or assign PURLs.
 
 **Flix:** The package name in `flix.toml` keeps the full `github:owner/repo`
 identifier used by dependents. It falls back to the legacy name if no

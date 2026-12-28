@@ -34,7 +34,11 @@ func (parser) Parse(filename string, content []byte) (*core.Result, error) {
 		return nil, &core.ParseError{Filename: filename, Err: err}
 	}
 
-	result := &core.Result{Name: doc.Name, Version: doc.Version}
+	result := &core.Result{Name: doc.Name}
+	// fpm also accepts a filename here. Do not read it as a version.
+	if v := doc.Version; v != "" && v[0] >= '0' && v[0] <= '9' {
+		result.Version = v
+	}
 	if doc.License != "" {
 		result.Licenses = []string{doc.License}
 	}
@@ -63,19 +67,47 @@ func (parser) Parse(filename string, content []byte) (*core.Result, error) {
 // A feature may further restrict its dependencies to a platform or compiler.
 // Keep the feature path instead of selecting a profile for the host.
 func addFeature(result *core.Result, path string, feature map[string]any) {
+	marker := strings.ReplaceAll(path, "/", ".")
 	for _, key := range slices.Sorted(maps.Keys(feature)) {
-		table, ok := feature[key].(map[string]any)
-		if !ok {
-			continue
-		}
 		location := path + "/" + url.PathEscape(key)
+		table, _ := feature[key].(map[string]any)
 		switch key {
 		case "dependencies":
-			addDependencies(result, location, core.Optional, table, strings.ReplaceAll(path, "/", "."))
+			addDependencies(result, location, core.Optional, table, marker)
 		case "dev-dependencies":
-			addDependencies(result, location, core.Development, table, strings.ReplaceAll(path, "/", "."))
+			addDependencies(result, location, core.Development, table, marker)
+		case "executable":
+			addFeatureTargets(result, location, core.Optional, feature[key], marker)
+		case "example":
+			addFeatureTargets(result, location, core.Development, feature[key], marker)
+		case "test":
+			addFeatureTargets(result, location, core.Test, feature[key], marker)
 		default:
-			addFeature(result, location, table)
+			if table != nil {
+				addFeature(result, location, table)
+			}
+		}
+	}
+}
+
+// TOML arrays of tables and inline arrays decode to different slice types.
+// Keep the original indices for declaration locations.
+func addFeatureTargets(result *core.Result, section string, scope core.Scope, value any, marker string) {
+	add := func(i int, target map[string]any) {
+		deps, _ := target["dependencies"].(map[string]any)
+		location := fmt.Sprintf("%s/%d/dependencies", section, i)
+		addDependencies(result, location, scope, deps, marker)
+	}
+	switch targets := value.(type) {
+	case []map[string]any:
+		for i, target := range targets {
+			add(i, target)
+		}
+	case []any:
+		for i, target := range targets {
+			if table, ok := target.(map[string]any); ok {
+				add(i, table)
+			}
 		}
 	}
 }
