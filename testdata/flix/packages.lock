@@ -1,0 +1,13 @@
+[lock]
+version = 1
+
+[packages."github:acme/geo"."1.3.1"]
+toml    = "sha256:19b8e2bad69517b7b191fd22c7c8654ece0baec3d11afca3ec8f92164ae1bfad"
+
+[packages."github:acme/geo"."1.3.2"]
+toml    = "sha256:553a2d7f33a1aacc3add71a9cb8f851161ce2e938a38ae0ac2fb374175384300"
+fpkg    = "sha256:7ca51c65d13285abc28df3ae3cd6e03702c665b76d242e7879c3cb43842d5767"
+
+[packages."github:acme/map-tiles"."0.4.1"]
+toml    = "sha256:a2bda9f5a13dd4ac507b6ec34d0e67b730454a16ee5119ea832b7fde18d7fcdf"
+fpkg    = "sha256:8e8c1da92630ef269b78ee51c8f6b811e4db471312124a589a5536ca54ed355c"

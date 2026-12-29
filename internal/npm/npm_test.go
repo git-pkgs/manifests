@@ -660,8 +660,13 @@ func TestNpmLocalFilePackageLock(t *testing.T) {
 	// other-package has no version (file: dependency)
 	if dep, ok := depMap["other-package"]; !ok {
 		t.Error("expected other-package dependency")
-	} else if dep.Version != "" {
-		t.Errorf("other-package version = %q, want empty", dep.Version)
+	} else {
+		if dep.Version != "" {
+			t.Errorf("other-package version = %q, want empty", dep.Version)
+		}
+		if dep.Source != (core.Source{Kind: core.SourcePath, Value: "src/other-package"}) || dep.RegistryURL != "" {
+			t.Errorf("other-package source = %+v, registry = %q", dep.Source, dep.RegistryURL)
+		}
 	}
 }
 

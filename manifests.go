@@ -56,10 +56,19 @@ type Declaration = core.Declaration
 // returned: token keys are skipped and userinfo is removed from URLs.
 type Registry = core.Registry
 
+// SourceRange is a span of bytes in the parsed input: input[Start:End].
+type SourceRange = core.SourceRange
+
 // Replacement records a directive, such as a go.mod replace, that substitutes
 // the package or source used for another package. Parse does not apply it,
 // because whether it takes effect depends on how the manifest is used.
 type Replacement = core.Replacement
+
+// DependencyRef identifies one resolved package in a lockfile.
+type DependencyRef = core.DependencyRef
+
+// Edge records that one package in a lockfile depends on another.
+type Edge = core.Edge
 
 // Source preserves a literal manifest source declaration. It does not report
 // a resolved package location.
@@ -156,6 +165,10 @@ type ParseResult struct {
 	// Dependencies are reported as written, so a caller that knows the
 	// directives apply can substitute them itself.
 	Replacements []Replacement
+	// Edges lists which package depends on which, in lockfile order, for
+	// lockfiles that record it. A target that cannot be resolved to exactly
+	// one package is left out and reported in Diagnostics.
+	Edges []Edge
 	// Registries holds registry redirection configuration from Config files,
 	// in source order.
 	Registries []Registry
@@ -212,6 +225,10 @@ func Parse(filename string, content []byte, opts ...Options) (*ParseResult, erro
 		res = &core.Result{}
 	}
 
+	if res.Ecosystem != "" {
+		eco = res.Ecosystem
+	}
+
 	// Resolve the ecosystem and PURL of every dependency and declaration
 	for i := range res.Dependencies {
 		dep := &res.Dependencies[i]
@@ -250,6 +267,7 @@ func Parse(filename string, content []byte, opts ...Options) (*ParseResult, erro
 		Dependencies:     res.Dependencies,
 		Declarations:     res.Declarations,
 		Replacements:     res.Replacements,
+		Edges:            res.Edges,
 		Registries:       res.Registries,
 		Sources:          res.Sources,
 		Scripts:          res.Scripts,
@@ -320,10 +338,10 @@ func declarationPURL(ecosystem string, declaration core.Declaration) string {
 // makePURL creates a Package URL for a dependency.
 func makePURL(ecosystem, name, version, registryURL string) string {
 	// Chef and Vagrant are candidate PURL types without accepted name or
-	// namespace rules, and Alire and Buf have no registered PURL type. A Julia
+	// namespace rules, and Alire, Buf and Octave have no registered PURL type. A Julia
 	// PURL requires a UUID, which only its parser can supply.
 	switch ecosystem {
-	case "alire", "chef", "vagrant", "buf", "julia":
+	case "alire", "chef", "vagrant", "buf", "julia", "octave":
 		return ""
 	}
 	return purl.BuildPURLString(ecosystem, name, version, registryURL)

@@ -10,6 +10,9 @@ import (
 
 func init() {
 	core.Register("cran", core.Manifest, &descriptionParser{}, core.ExactMatch("DESCRIPTION"))
+	// Octave shares the DESCRIPTION filename, which descriptionParser tells apart by content.
+	// An empty matcher lists the ecosystem without reporting a second manifest for every R package.
+	core.Register("octave", core.Manifest, &descriptionParser{}, core.ExactMatch())
 	core.Register("cran", core.Lockfile, &renvLockParser{}, core.ExactMatch("renv.lock"))
 }
 
@@ -22,6 +25,9 @@ func (p *descriptionParser) Parse(filename string, content []byte) (*core.Result
 
 	// Parse key-value pairs, handling continuation lines
 	fields := parseDescriptionFields(text)
+	if octave := parseOctaveFields(text); isOctaveDescription(octave) {
+		return parseOctaveDescription(octave), nil
+	}
 
 	// Process Depends (runtime)
 	if depends, ok := fields["Depends"]; ok {

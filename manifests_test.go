@@ -46,6 +46,7 @@ func TestParseAllEcosystems(t *testing.T) {
 		{"helm requirements.lock", "testdata/helm/legacy/requirements.lock", "helm", Lockfile},
 		{"nix flake.lock", "testdata/nix/flake.lock", "nix", Lockfile},
 		{"vagrant Vagrantfile", "testdata/vagrant/Vagrantfile", "vagrant", Manifest},
+		{"terraform .terraform.lock.hcl", "testdata/terraform/.terraform.lock.hcl", "terraform", Lockfile},
 		{"hackage stack.yaml", "testdata/hackage/stack.yaml", "hackage", Manifest},
 		{"hex rebar.config", "testdata/rebar/rebar.config", "hex", Manifest},
 		{"clojars deps.edn", "testdata/clojure/deps.edn", "clojars", Manifest},
@@ -95,7 +96,7 @@ func TestEcosystems(t *testing.T) {
 		seen[e] = true
 	}
 
-	for _, want := range []string{"npm", "gem", "cargo", "golang", "pypi", "maven", "chef", "helm", "vagrant"} {
+	for _, want := range []string{"npm", "gem", "cargo", "golang", "pypi", "maven", "chef", "helm", "vagrant", "octave", "terraform"} {
 		if !slices.Contains(got, want) {
 			t.Errorf("Ecosystems() missing %q", want)
 		}
@@ -1743,6 +1744,215 @@ func TestChefLockfilesThroughParse(t *testing.T) {
 			if dependency.PURL != "" {
 				t.Errorf("%s: Chef candidate PURL = %q, want empty", tc.file, dependency.PURL)
 			}
+		}
+	}
+}
+
+func TestPnpmLockWorkspaceDevDependencyScope(t *testing.T) {
+	t.Parallel()
+
+	result, err := Parse("pnpm-lock.yaml", []byte(`lockfileVersion: "9.0"
+importers:
+  .: {}
+  packages/app:
+    devDependencies:
+      eslint:
+        specifier: ^9
+        version: 9.0.0
+packages:
+  eslint@9.0.0:
+    resolution: {integrity: sha512-abc}
+snapshots:
+  eslint@9.0.0: {}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Dependencies) != 1 {
+		t.Fatalf("got %d dependencies, want 1", len(result.Dependencies))
+	}
+	dep := result.Dependencies[0]
+	if dep.Scope != Development || len(dep.Requests) != 1 || dep.Requests[0].Scope != Development {
+		t.Errorf("eslint scope %q, request %+v, want development for both", dep.Scope, dep.Requests)
+	}
+}
+
+func TestOctaveDescriptionThroughParse(t *testing.T) {
+	t.Parallel()
+
+	content, err := os.ReadFile("testdata/octave/statistics.DESCRIPTION")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := Parse("DESCRIPTION", content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Ecosystem != "octave" || result.Kind != Manifest || result.Name != "statistics" {
+		t.Fatalf("got ecosystem %q kind %q name %q", result.Ecosystem, result.Kind, result.Name)
+	}
+	if len(result.Requirements) != 1 || result.Requirements[0].Name != "octave" {
+		t.Errorf("requirements = %+v", result.Requirements)
+	}
+	if len(result.Dependencies) != 1 || result.Dependencies[0].Ecosystem != "octave" || result.Dependencies[0].PURL != "" {
+		t.Errorf("dependencies = %+v, want one octave dependency with no PURL", result.Dependencies)
+	}
+}
+
+func TestIdentifyAllDescriptionIsOnlyCRAN(t *testing.T) {
+	t.Parallel()
+
+	got := IdentifyAll("DESCRIPTION")
+	if len(got) != 1 || got[0].Ecosystem != "cran" {
+		t.Errorf("IdentifyAll(DESCRIPTION) = %+v, want only cran", got)
+	}
+}
+
+func TestRDescriptionIsStillCRAN(t *testing.T) {
+	t.Parallel()
+
+	content, err := os.ReadFile("testdata/cran/DESCRIPTION")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := Parse("DESCRIPTION", content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Ecosystem != "cran" || result.Name != "ggplot2" {
+		t.Fatalf("got ecosystem %q name %q, want cran ggplot2", result.Ecosystem, result.Name)
+	}
+	if len(result.Dependencies) != 26 {
+		t.Fatalf("got %d dependencies, want the 26 internal/cran/cran_test.go expects", len(result.Dependencies))
+	}
+	for _, dependency := range result.Dependencies {
+		if dependency.PURL == "" {
+			t.Errorf("R dependency %s lost its PURL", dependency.Name)
+		}
+	}
+}
+
+func TestPnpmLockLocalPackageDependencyKeepsRuntimeScope(t *testing.T) {
+	t.Parallel()
+
+	result, err := Parse("pnpm-lock.yaml", []byte(`lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    dependencies:
+      foo:
+        specifier: file:vendor/foo
+        version: file:vendor/foo
+    devDependencies:
+      eslint:
+        specifier: ^9
+        version: 9.0.0
+
+packages:
+
+  bar@1.0.0:
+    resolution: {integrity: sha512-bar}
+
+  eslint@9.0.0:
+    resolution: {integrity: sha512-abc}
+
+  foo@file:vendor/foo:
+    resolution: {directory: vendor/foo, type: directory}
+
+snapshots:
+
+  bar@1.0.0: {}
+
+  eslint@9.0.0:
+    dependencies:
+      bar: 1.0.0
+
+  foo@file:vendor/foo:
+    dependencies:
+      bar: 1.0.0
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	scopes := make(map[string]Scope)
+	for _, dep := range result.Dependencies {
+		scopes[dep.Name] = dep.Scope
+	}
+	if _, reported := scopes["foo"]; reported {
+		t.Errorf("local package foo is reported, want it left out: %+v", result.Dependencies)
+	}
+	if scopes["bar"] != Runtime {
+		t.Errorf("bar scope %q, want runtime: the local foo package that needs it is a runtime dependency", scopes["bar"])
+	}
+	if scopes["eslint"] != Development {
+		t.Errorf("eslint scope %q, want development", scopes["eslint"])
+	}
+}
+
+func TestPnpmLockEmptySpecifierKeepsRuntimeScope(t *testing.T) {
+	t.Parallel()
+
+	result, err := Parse("pnpm-lock.yaml", []byte(`lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    dependencies:
+      bar:
+        specifier: ''
+        version: 1.0.0
+    devDependencies:
+      eslint:
+        specifier: ^9
+        version: 9.0.0
+
+packages:
+
+  bar@1.0.0:
+    resolution: {integrity: sha512-bar}
+
+  eslint@9.0.0:
+    resolution: {integrity: sha512-abc}
+
+snapshots:
+
+  bar@1.0.0: {}
+
+  eslint@9.0.0:
+    dependencies:
+      bar: 1.0.0
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	scopes := make(map[string]Scope)
+	for _, dep := range result.Dependencies {
+		scopes[dep.Name] = dep.Scope
+	}
+	if scopes["bar"] != Runtime {
+		t.Errorf("bar scope %q, want runtime: the root importer lists it under dependencies", scopes["bar"])
+	}
+	if scopes["eslint"] != Development {
+		t.Errorf("eslint scope %q, want development", scopes["eslint"])
+	}
+}
+
+func TestMillBuildFileThroughParse(t *testing.T) {
+	t.Parallel()
+
+	for _, filename := range []string{"build.mill", "services/api/build.sc"} {
+		result, err := Parse(filename, []byte(`def mvnDeps = Seq(mvn"org.typelevel::cats-core:2.12.0")`))
+		if err != nil {
+			t.Fatalf("%s: %v", filename, err)
+		}
+		if result.Ecosystem != "maven" || result.Kind != Manifest || len(result.Dependencies) != 1 {
+			t.Fatalf("%s: got %q %q with %d dependencies, want a maven manifest with 1", filename, result.Ecosystem, result.Kind, len(result.Dependencies))
+		}
+		dep := result.Dependencies[0]
+		// A manifest names a version constraint, so its PURL has no version.
+		if dep.PURL != "pkg:maven/org.typelevel/cats-core" || dep.Version != "2.12.0" || dep.Scope != Runtime {
+			t.Errorf("%s: got PURL %q version %q scope %q", filename, dep.PURL, dep.Version, dep.Scope)
 		}
 	}
 }

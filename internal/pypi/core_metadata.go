@@ -347,12 +347,14 @@ func coreMetadataDependencyScope(marker string) core.Scope {
 }
 
 func markerRequiredExtras(expr string, depth int, exceeded *bool) ([]string, bool) {
-	// Limit rescans even when logical operators separate nested groups.
-	if depth > 64 {
+	// Parentheses and logical branches share one depth limit per path.
+	const maxDepth = 64
+	expr, layers := stripOuterParens(strings.TrimSpace(expr), maxDepth-depth)
+	depth += layers
+	if depth > maxDepth {
 		*exceeded = true
 		return nil, false
 	}
-	expr = stripOuterParens(strings.TrimSpace(expr))
 	if expr == "" {
 		return nil, false
 	}
@@ -389,16 +391,9 @@ func markerRequiredExtras(expr string, depth int, exceeded *bool) ([]string, boo
 	return nil, false
 }
 
-func stripOuterParens(expr string) string {
-	// Bound rescans of nested markers from distribution metadata. An empty
-	// expression leaves the dependency at its default runtime scope.
-	const maxLayers = 64
+func stripOuterParens(expr string, remaining int) (string, int) {
 	layers := 0
 	for strings.HasPrefix(expr, "(") && strings.HasSuffix(expr, ")") {
-		if layers == maxLayers {
-			return ""
-		}
-		layers++
 		depth := 0
 		var quote byte
 		enclosesAll := true
@@ -428,9 +423,13 @@ func stripOuterParens(expr string) string {
 		if !enclosesAll || depth != 0 {
 			break
 		}
+		layers++
+		if layers > remaining {
+			return "", layers
+		}
 		expr = strings.TrimSpace(expr[1 : len(expr)-1])
 	}
-	return expr
+	return expr, layers
 }
 
 // splitMarkerLogical splits a PEP 508 marker on a top-level "and" or "or"

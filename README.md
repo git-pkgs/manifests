@@ -63,6 +63,7 @@ func main() {
 | docker | Dockerfile, Dockerfile.*, docker-compose.yml, docker-compose.yaml, compose.yml, compose.yaml | |
 | dub | dub.json, dub.sdl | |
 | elm | elm.json, elm-package.json | |
+| flix | flix.toml | |
 | gem | Gemfile, gems.rb, *.gemspec | Gemfile.lock, gems.locked |
 | git | .gitmodules | |
 | github-actions | .github/workflows/*.yml, .github/workflows/*.yaml, action.yml, action.yaml | .github/workflows/actions.lock |
@@ -76,9 +77,9 @@ func main() {
 | julia | Project.toml, REQUIRE | Manifest.toml |
 | lean | lakefile.toml, lakefile.lean | lake-manifest.json |
 | luarocks | *.rockspec | |
-| maven | pom.xml, ivy.xml, build.gradle, build.gradle.kts, build.sbt, *.pom, dependencies.properties (*-dependencies.properties), libs.versions.toml (*.versions.toml), *-<version>.module (build/publications/*/module.json) | gradle.lockfile, gradle-dependencies-q.txt, maven-resolved-dependencies.txt, maven.graph.json, verification-metadata.xml, dependencies.lock, gradle-html-dependency-report.js, dependencies-*.dot, *-compile.xml, *-test.xml, *-runtime.xml, *-provided.xml |
+| maven | pom.xml, ivy.xml, build.gradle, build.gradle.kts, build.sbt, build.mill, build.sc, *.pom, dependencies.properties (*-dependencies.properties), libs.versions.toml (*.versions.toml), *-<version>.module (build/publications/*/module.json), META-INF/MANIFEST.MF (OSGi) | gradle.lockfile, gradle-dependencies-q.txt, maven-resolved-dependencies.txt, maven.graph.json, verification-metadata.xml, dependencies.lock, gradle-html-dependency-report.js, dependencies-*.dot, *-compile.xml, *-test.xml, *-runtime.xml, *-provided.xml, build.sbt.lock |
 | nimble | *.nimble | |
-| nix | flake.nix | flake.lock, sources.json |
+| nix | flake.nix | flake.lock, nix/sources.json, npins/sources.json |
 | pre-commit | .pre-commit-config.yaml, prek.toml | |
 | npm | package.json | package-lock.json, npm-shrinkwrap.json, yarn.lock, .pnp.cjs, .pnp.js, .pnp.data.json, pnpm-lock.yaml, shrinkwrap.yaml, bun.lock, bun.lockb, npm-ls.json |
 | nuget | *.csproj, *.vbproj, *.fsproj, *.nuspec, packages.config, Directory.Packages.props, Project.json | packages.lock.json, paket.lock, project.assets.json, *.deps.json, Project.lock.json |
@@ -87,6 +88,7 @@ func main() {
 | pypi | requirements.txt, *requirements*.in, requirements/**/*.in, Pipfile, pyproject.toml, setup.py, setup.cfg, *.dist-info/METADATA, PKG-INFO | Pipfile.lock, poetry.lock, pdm.lock, uv.lock, pip-dependency-graph.json, pip-resolved-dependencies.txt, pylock.toml, pylock.*.toml, pip-inspect.deplock |
 | rpm | *.spec | |
 | swift | Package.swift, Package@swift-*.swift | Package.resolved |
+| terraform | | .terraform.lock.hcl |
 | vagrant | Vagrantfile | |
 | vcpkg | vcpkg.json, ports/*/CONTROL | |
 
@@ -116,6 +118,15 @@ Modules have build scope. Manifest entries are direct; the lockfile does not
 distinguish direct and transitive dependencies. Entries retain the
 registry-qualified module name in `Name` and `buf` in `Ecosystem`. Their PURL
 is empty because Buf has no registered PURL type.
+
+### npm workspace links
+
+In v2/v3 `package-lock.json` and `npm-shrinkwrap.json`, linked packages retain
+their literal `resolved` path in `Source` with kind `path`, not in `RegistryURL`.
+Their PURL does not include a `repository_url` qualifier for the local path.
+Their version remains empty when the link entry has no version. Workspace
+target entries are not reported as separate dependencies; packages installed
+under a workspace's `node_modules` directory are still included.
 
 ### Swift output
 
@@ -323,14 +334,26 @@ replacement can install a different source than the declared repository.
 | gradle-html-dependency-report.js | | | ✓ | |
 | dependencies-*.dot | | | ✓ | |
 | *-compile.xml, *-test.xml, *-runtime.xml, *-provided.xml | | | ✓ | |
+| build.sbt.lock | | ✓ | ✓ | |
 | renv.lock | | ✓ | | |
 | shard.lock | | | | |
 | flake.lock | | ✓ | | |
-| sources.json | | ✓ | | |
+| nix/sources.json, npins/sources.json | | ✓ | | |
 | Brewfile.lock.json | | ✓ | | ✓ |
 | lake-manifest.json | ✓ | | | ✓ |
 | Package.resolved | | | | |
 | apm.lock.yaml, apm.lock | | ✓ | ✓ | ✓ |
+| .terraform.lock.hcl | ✓ | | ✓ | |
+
+**nix/sources.json, npins/sources.json:** pass the path including the parent
+directory. `nix/sources.json` is a niv lockfile and `npins/sources.json` is an
+npins lockfile, at any depth. A bare `sources.json` is not identified. For npins, the
+repository owner and name or GitLab project path identify the dependency,
+falling back to the pin key. The resolved revision takes precedence over the
+pin's version. Container pins use the image digest. A channel without a
+version keeps its hash in `Integrity` and has an empty `Version`.
+
+**build.sbt.lock:** written by the [sbt-dependency-lock](https://github.com/stringbean/sbt-dependency-lock) plugin. Only `lockVersion: 1`, the one version the plugin writes, is accepted. Each entry's `org` and `name` give `Name` as `org:name`. Every artifact hash is kept in `Artifacts`, keyed by its file name. The plugin names a file from the artifact's name, type and extension, as `<name>.jar` for a `jar` or `bundle` and `<name>-<type>.<extension>` otherwise, as in `<name>-test-jar.jar` or `<name>-pom.pom`, without the classifier. When exactly one artifact is named `<name>.jar` its hash is also `Integrity` as `sha1-<hex>`. A classified jar of type `jar` is written with the main jar's name, so an entry with two `<name>.jar` artifacts has no `Integrity`. `Scope` comes from the configurations the module was resolved in: `Runtime` when any configuration other than `test`, `provided` and `optional` is listed, otherwise `Optional` for `provided` or `optional` (as in `build.sbt`), otherwise `Test`. The file does not say which modules are direct, so `DirectKnown` is false.
 
 **pnpm shrinkwrap.yaml:** pnpm 1 and 2 wrote their lockfile as `shrinkwrap.yaml` (`shrinkwrapVersion: 3`), which is unrelated to npm's `npm-shrinkwrap.json`. It is read by the `pnpm-lock.yaml` parser. Its package keys can carry peer dependencies as an extra path segment, as in `/acorn-jsx/5.1.0/acorn@6.3.0`, which is dropped from `Version` like the `_peer` suffix of `pnpm-lock.yaml` v5 keys and the `(peer)` suffix of later ones. A git-hosted key such as `github.com/user/repo/<sha>`, in either file, is reported from its `name` and `version` fields, including when the key carries a peer suffix. Its codeload tarball is a `url` `Source` with a `download_url` qualifier, as below. Local packages are skipped, keyed as `file:` and `link:` in pnpm 5 or as `name@file:` and `name@link:` in pnpm 6 and later.
 
@@ -343,6 +366,45 @@ replacement can install a different source than the declared repository.
 **bun.lockb:** the binary lockfile Bun wrote before `bun.lock` is read directly, without running Bun. Only format 2 is accepted, which is the only one Bun 1.x reads. Registry packages carry their version, tarball URL and integrity. GitHub, Git and tarball URL packages carry a `Source` with the resolved commit or URL and no `Version`. Packages the root or a workspace depends on are `Direct`. Scope comes from the paths that reach a package from a workspace: `runtime` when one avoids dev and optional edges, `optional` when one avoids dev edges and `development` otherwise. The root, workspaces and local `file:` and `link:` packages are skipped.
 
 **Supplement files:** go.sum is parsed as a supplement rather than a lockfile. It provides integrity hashes that can be matched against go.mod dependencies by name and version, but it doesn't represent a standalone dependency tree.
+
+**Flix:** The package name in `flix.toml` keeps the full `github:owner/repo`
+identifier used by dependents. It falls back to the legacy name if no
+repository is given.
+The manifest lists GitHub packages as version strings or inline
+tables. A local `mount` does not change the `github:owner/repo` identity.
+Maven dependencies use Maven coordinates and direct JARs keep their download
+URL without a PURL. Parsing does not fetch any of these sources.
+
+Flix's `packages.lock` (format 1) is a `Supplement`. The parser skips
+unrecognized package IDs as Flix does. It keeps every recorded version of
+each recognized package, including versions for which
+only the manifest was read. Each entry keeps the `toml` and optional `fpkg`
+hashes in `Artifacts`. Only the archive hash populates `Integrity`. Match
+entries by name and version. The file does not identify the selected version
+or which dependencies are direct.
+
+**Terraform and OpenTofu:** `.terraform.lock.hcl`, written by `terraform init`
+and `tofu init`, is read as HCL without evaluating any expression. Templates
+and heredocs, which a generated lock never contains, are a parse error rather
+than a guess. Each `provider "<hostname>/<namespace>/<type>"` block is one
+dependency named `<namespace>/<type>`, with its `version` and with
+`https://<hostname>` as `RegistryURL`. Its PURL is
+`pkg:terraform/<namespace>/<type>@<version>`, plus a `repository_url`
+qualifier for any host but `registry.terraform.io`, such as
+`registry.opentofu.org`. A non-empty `constraints` value, the combined
+constraints from the configuration, is a `Requests` entry located as
+`provider/<address>`, path escaped. Every `h1:` hash (the unpacked provider
+package) and `zh:` hash (the SHA-256 of its zip archive) is kept in
+`Artifacts` with the role `package` or `zip`. A provider version has one
+package per platform and the file does not record which hash belongs to
+which, so `Integrity` is left empty. As Terraform does, the parser skips
+`module` blocks, providers without a `version`, addresses that are not in
+normalized `hostname/namespace/type` form, built-in and legacy providers and
+any later lock for a provider already seen. The hostname must be lowercase
+dot-separated labels of letters, digits and hyphens with an optional numeric
+port, so userinfo, a query, a fragment or a percent-escape never reaches
+`RegistryURL` or the PURL. The file does not record which
+providers are direct.
 
 **Config files:** package manager configuration that redirects installs to another registry is parsed with kind `config` and fills `Registries` instead of `Dependencies`. `.npmrc` is a config file too and still reports `Publication.Provenance`.
 
@@ -499,11 +561,13 @@ convert the value with knowledge of the source format.
 version when the source lists them separately. Flix's `packages.lock`, for
 example, can record both a package's `flix.toml` manifest and its `.fpkg`
 archive with the same algorithm. Each record keeps its file's role, so a
-manifest digest is never mistaken for an archive digest:
+manifest digest is never mistaken for an archive digest. For `uv.lock` the
+records are named after the files, so the digest of a downloaded wheel can be
+looked up by its file name:
 
 ```go
 type ArtifactIntegrity struct {
-    Artifact  string // File role, in the source format's own terms (e.g. "toml", "fpkg")
+    Artifact  string // File role or name, in the source format's own terms (e.g. "toml", "fpkg")
     Algorithm string // Hash algorithm as named by the source (e.g. "sha256"), if any
     Digest    string // Hash value in the source's encoding, without the algorithm
 }
@@ -668,9 +732,9 @@ with no recorded source keep a `cran` PURL.
 
 Parsers that do not preserve source locations leave `Declarations` empty.
 Declarations are available for `package.json`, Cargo manifests, `go.mod`, Python
-requirements files, `pyproject.toml`, GitHub Actions workflows, `gleam.toml`,
+requirements files, `pyproject.toml`, GitHub Actions workflows, `gleam.toml`, `flix.toml`,
 `pom.xml`, Gradle version catalogs, Gradle module metadata, Ivy-style
-`dependencies.properties`, NuGet project and package files,
+`dependencies.properties`, OSGi `META-INF/MANIFEST.MF`, NuGet project and package files,
 `Directory.Packages.props`, pnpm catalogs in `pnpm-workspace.yaml`, Chef
 manifests and `Vagrantfile`. The Maven
 parser includes parents, dependencies, dependency management, plugins, plugin
@@ -700,6 +764,24 @@ also a direct dependency, keeping the first version of a package named twice. A
 `test` or `tests` is `test`, `dev`, `devel` or `development` is
 `development`, `build` is `build`, `optional` is `optional` and anything
 else is `runtime`.
+
+OSGi bundle manifests (`META-INF/MANIFEST.MF`, as in Eclipse plug-in
+projects) are read within fixed bounds. Only the main section, before the
+first blank line, is read, with continuation lines joined and header names
+matched case-insensitively as `java.util.jar.Manifest` does. A manifest
+without a valid `Bundle-SymbolicName`, such as a plain jar's, gives an empty
+result. Otherwise the symbolic name and `Bundle-Version` are the result's
+`Name` and `Version`, and only the bundle-level `Require-Bundle` and
+`Fragment-Host` headers are read. `Import-Package` names Java packages that
+any bundle may export, so it is not read. Each bundle named by those headers
+is a direct declaration located as `<header>/<name>`, path escaped, such as
+`Require-Bundle/org.eclipse.core.runtime`. A bundle listed again gets a
+numeric suffix such as `/2`. Its `bundle-version` is kept as written, as in
+`[3.33.0,4.0.0)`, and `resolution:=optional` gives `optional` scope. Clauses are split outside quoted values. Names that are not OSGi
+symbolic names and the framework's own `system.bundle` are skipped. Bundle
+symbolic names are not Maven coordinates, so these entries have no PURL or
+ecosystem. Each bundle is also a direct dependency, keeping its first
+version.
 
 pnpm catalogs offer a version range that workspace packages opt into with a
 `catalog:` specifier, so each entry is a declaration without a matching
@@ -759,6 +841,19 @@ only takes effect when that file is the main module, which `Parse` cannot know.
 `go.mod` replace directives are recorded with a `path` source for a local
 directory and a `ReplacementName` otherwise. `Declarations` omit modules named
 on the left side of a replace directive.
+
+`Edges` lists which package depends on which, in lockfile order, as
+`Edge{From, To}` pairs of `DependencyRef{Name, Version, RegistryURL}`, so two
+versions of one package stay distinct. Only `Cargo.lock` fills it so far. An
+entry that names no package, or more than one, is left out and reported in
+`Diagnostics`.
+
+`Declaration.NameRange` and `VersionRange` give the byte offsets of a
+declaration in the input, as `SourceRange{Start, End}` with `End` exclusive, so
+`input[r.Start:r.End]` is the text. For `package.json` they cover the whole
+JSON string literal, quotes included and escapes undecoded; `NameRange` is the
+dependency key even when `Name` is an alias target. Both are nil for formats
+that do not report positions.
 
 `package.json` records npm `overrides`, Yarn `resolutions` and the
 `pnpm.overrides` and `pnpm.patchedDependencies` fields, block by block and in
@@ -865,6 +960,7 @@ type ParseResult struct {
     Dependencies     []Dependency
     Declarations     []Declaration
     Replacements     []Replacement // Replace or override directives, not applied
+    Edges            []Edge        // Which package depends on which, for lockfiles that record it
     Registries       []Registry    // Registry redirection configuration, without credentials
     Sources          []Source      // Ordered manifest-level source declarations
     Scripts          map[string][]string // Hook or task names with ordered commands or paths
@@ -913,6 +1009,21 @@ Chef cookbook and Vagrant box PURLs remain empty while `chef` and `vagrant`
 are only candidate Package URL types without accepted name and namespace rules.
 Alire crate PURLs are empty too, because Alire has no registered Package URL
 type.
+
+### Octave package descriptions
+
+GNU Octave and R both name their package description `DESCRIPTION`, so
+`Identify` reports `cran` for the filename alone and `Parse` decides from the
+content. A file with a `Name` field and no `Package` field is read as an Octave
+package, with `Ecosystem` `octave`; a file with a `Package` field, or with
+neither, is read as R. Octave lowercases keywords before it reads
+them, so `name: demo` is also read as an Octave package. `Depends` entries
+become direct runtime dependencies. `BuildRequires` is not read: it lists
+system libraries for distribution packagers. The `octave`
+entry in `Depends` is reported as a runtime `Requirement` instead of a
+dependency, as `R` is skipped for R packages. `License` is kept whole as one
+value because Octave allows free text there. Octave PURLs are empty, because
+Octave has no registered Package URL type.
 
 ### Alire manifests
 

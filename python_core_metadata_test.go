@@ -405,7 +405,7 @@ func TestCoreMetadataNestedLogicalMarkers(t *testing.T) {
 		for _, tc := range []struct {
 			depth int
 			want  Scope
-		}{{64, Test}, {65, Runtime}} {
+		}{{32, Test}, {33, Runtime}} {
 			marker := strings.Repeat(`(extra == "test" `+op+" ", tc.depth) + `extra == "test"` + strings.Repeat(")", tc.depth)
 			result, err := Parse("PKG-INFO", []byte("Name: old\nRequires-Dist: a; "+marker+"\n"))
 			if err != nil {
@@ -414,6 +414,23 @@ func TestCoreMetadataNestedLogicalMarkers(t *testing.T) {
 			if len(result.Dependencies) != 1 || result.Dependencies[0].Scope != tc.want {
 				t.Errorf("%s depth %d: expected one dependency with scope %v", op, tc.depth, tc.want)
 			}
+		}
+	}
+}
+
+func TestCoreMetadataMixedMarkerLimit(t *testing.T) {
+	for _, tc := range []struct {
+		depth int
+		want  Scope
+	}{{16, Test}, {17, Runtime}} {
+		// Each group consumes three pairs of parentheses and one logical level.
+		marker := strings.Repeat(`(((extra == "test" or `, tc.depth) + `extra == "test"` + strings.Repeat(")))", tc.depth)
+		result, err := Parse("PKG-INFO", []byte("Name: old\nRequires-Dist: a; "+marker+"\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(result.Dependencies) != 1 || result.Dependencies[0].Scope != tc.want {
+			t.Errorf("depth %d: expected scope %v", tc.depth, tc.want)
 		}
 	}
 }

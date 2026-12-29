@@ -24,6 +24,7 @@ import (
 	_ "github.com/git-pkgs/manifests/internal/docker"
 	_ "github.com/git-pkgs/manifests/internal/dub"
 	_ "github.com/git-pkgs/manifests/internal/elm"
+	_ "github.com/git-pkgs/manifests/internal/flix"
 	_ "github.com/git-pkgs/manifests/internal/gem"
 	_ "github.com/git-pkgs/manifests/internal/git"
 	_ "github.com/git-pkgs/manifests/internal/github_actions"
@@ -50,6 +51,7 @@ import (
 	_ "github.com/git-pkgs/manifests/internal/rebar"
 	_ "github.com/git-pkgs/manifests/internal/rpm"
 	_ "github.com/git-pkgs/manifests/internal/swift"
+	_ "github.com/git-pkgs/manifests/internal/terraform"
 	_ "github.com/git-pkgs/manifests/internal/vagrant"
 	_ "github.com/git-pkgs/manifests/internal/vcpkg"
 )
