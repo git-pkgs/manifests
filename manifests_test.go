@@ -771,6 +771,9 @@ func TestIdentifyFiles(t *testing.T) {
 
 		// docker
 		{"Dockerfile", "docker", Manifest, true},
+		{"docker/Dockerfile.dev", "docker", Manifest, true},
+		{"Dockerfile.d/package-lock.json", "npm", Lockfile, true},
+		{"Dockerfile.d/other.txt", "", "", false},
 		{"docker-compose.yml", "docker", Manifest, true},
 
 		// github-actions
@@ -1791,6 +1794,15 @@ func TestOctaveDescriptionThroughParse(t *testing.T) {
 	}
 	if len(result.Dependencies) != 1 || result.Dependencies[0].Ecosystem != "octave" || result.Dependencies[0].PURL != "" {
 		t.Errorf("dependencies = %+v, want one octave dependency with no PURL", result.Dependencies)
+	}
+}
+
+func TestIdentifyAllIgnoresDockerfileDirectory(t *testing.T) {
+	t.Parallel()
+
+	got := IdentifyAll("Dockerfile.d/package-lock.json")
+	if len(got) != 1 || got[0].Ecosystem != "npm" || got[0].Kind != Lockfile {
+		t.Errorf("IdentifyAll(Dockerfile.d/package-lock.json) = %+v, want only npm lockfile", got)
 	}
 }
 

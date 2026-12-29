@@ -1,0 +1,16 @@
+[GLOBAL]
+pants_version = "2.30.0"
+backend_packages = [
+  "pants.backend.python",
+  "myproject.build_support",
+  "company.plugin.backend",
+]
+plugins = [
+  "company-plugin[reports]>=2,<4; python_version >= '3.10'",
+  "local @ file:///build/local.whl",
+  "external @ https://example.org/extra.whl",
+  "ci @ git+https://example.org/ci.git@main",
+]
+
+[python]
+plugins = ["not-a-global-plugin"]

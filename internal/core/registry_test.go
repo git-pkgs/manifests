@@ -22,6 +22,8 @@ func TestMatcherHelpers(t *testing.T) {
 		{name: "exact mismatch", matcher: ExactMatch("package.json"), filename: "other.json"},
 		{name: "suffix", matcher: SuffixMatch(".gemspec"), filename: "example.gemspec", want: true},
 		{name: "prefix", matcher: PrefixMatch("Dockerfile."), filename: "Dockerfile.dev", want: true},
+		{name: "prefix basename", matcher: PrefixMatch("Dockerfile."), filename: "docker/Dockerfile.dev", want: true},
+		{name: "prefix directory", matcher: PrefixMatch("Dockerfile."), filename: "Dockerfile.d/other.txt"},
 		{name: "glob", matcher: GlobMatch("requirements/*.txt"), filename: "requirements/dev.txt", want: true},
 		{name: "glob character class", matcher: GlobMatch("file.[ch]"), filename: "file.c", want: true},
 		{
