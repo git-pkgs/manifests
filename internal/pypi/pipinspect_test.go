@@ -79,7 +79,7 @@ func TestPipInspectInvalidJSON(t *testing.T) {
 	}
 }
 
-func TestRequirementsDirInMatch(t *testing.T) {
+func TestRequirementsDirMatch(t *testing.T) {
 	for name, want := range map[string]bool{
 		"requirements/test.in":               true,
 		"requirements/ci/lint.in":            true,
@@ -94,8 +94,8 @@ func TestRequirementsDirInMatch(t *testing.T) {
 		"dev.in":                             false,
 		"myrequirements/dev.in":              false,
 	} {
-		if got := requirementsDirInMatch(name); got != want {
-			t.Errorf("requirementsDirInMatch(%q) = %v, want %v", name, got, want)
+		if got := requirementsDirMatch(name); got != want {
+			t.Errorf("requirementsDirMatch(%q) = %v, want %v", name, got, want)
 		}
 	}
 }

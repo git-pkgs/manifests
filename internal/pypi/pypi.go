@@ -27,9 +27,8 @@ func init() {
 		core.AnyMatch(
 			core.ExactMatch("requirements.txt", "requirements.frozen"),
 			core.GlobMatch("*requirements*.txt"),
-			core.GlobMatch("requirements/*.txt"),
 			core.GlobMatch("*requirements*.in"),
-			core.CustomMatch(requirementsDirInMatch),
+			core.CustomMatch(requirementsDirMatch),
 		))
 
 	// Pipfile - manifest
@@ -66,10 +65,10 @@ func init() {
 		core.AnyMatch(core.ExactMatch("pylock.toml"), core.CustomMatch(namedPylockMatch)))
 }
 
-// requirementsDirInMatch matches requirements/**/*.in and requirements/**/*.txt,
+// requirementsDirMatch matches requirements/**/*.in and requirements/**/*.txt,
 // the pip-tools input and pip requirements files kept under a requirements
 // directory at any depth.
-func requirementsDirInMatch(filename string) bool {
+func requirementsDirMatch(filename string) bool {
 	name := filepath.ToSlash(filename)
 	if !strings.HasSuffix(name, ".in") && !strings.HasSuffix(name, ".txt") {
 		return false
