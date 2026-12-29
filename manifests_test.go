@@ -1963,3 +1963,19 @@ func TestMillBuildFileThroughParse(t *testing.T) {
 		}
 	}
 }
+
+func TestIdentifyNestedRequirementsDirTxt(t *testing.T) {
+	for _, name := range []string{
+		"requirements/base.txt",
+		"services/api/requirements/base.txt",
+		"services/api/requirements/base.in",
+	} {
+		eco, kind, ok := Identify(name)
+		if !ok || eco != "pypi" || kind != Manifest {
+			t.Errorf("Identify(%q) = %q, %q, %v, want pypi manifest", name, eco, kind, ok)
+		}
+	}
+	if _, _, ok := Identify("services/api/docs/base.txt"); ok {
+		t.Error("a .txt file outside a requirements directory should not be identified")
+	}
+}
