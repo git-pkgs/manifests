@@ -130,7 +130,7 @@ func (r *parserRegistry) identifyParser(filename string) (Parser, string, Kind) 
 		if candidate.registration >= best {
 			break
 		}
-		if matchesPrefix(filename, base, candidate.patterns) {
+		if matchesPrefix(base, candidate.patterns) {
 			best = candidate.registration
 		}
 	}
@@ -190,7 +190,7 @@ func (r *parserRegistry) identifyAllParsers(filename string) []Match {
 		}
 	}
 	for _, candidate := range r.prefix {
-		if matchesPrefix(filename, base, candidate.patterns) {
+		if matchesPrefix(base, candidate.patterns) {
 			markRegistration(candidates, candidate.registration)
 		}
 	}
@@ -253,7 +253,7 @@ func SuffixMatch(suffixes ...string) Matcher {
 	return Matcher{suffix: suffixes}
 }
 
-// PrefixMatch returns a matcher for prefix matches.
+// PrefixMatch matches prefixes of the base filename, ignoring parent directories.
 func PrefixMatch(prefixes ...string) Matcher {
 	return Matcher{prefix: prefixes}
 }
@@ -292,7 +292,7 @@ func (m Matcher) Match(filename string) bool {
 	if matchesSuffix(filename, filename, m.suffix) {
 		return true
 	}
-	if matchesPrefix(filename, filename, m.prefix) {
+	if len(m.prefix) > 0 && matchesPrefix(filepath.Base(filename), m.prefix) {
 		return true
 	}
 	if matchesGlob(filename, filename, m.glob) {
@@ -310,9 +310,9 @@ func matchesSuffix(filename, base string, suffixes []string) bool {
 	return false
 }
 
-func matchesPrefix(filename, base string, prefixes []string) bool {
+func matchesPrefix(base string, prefixes []string) bool {
 	for _, prefix := range prefixes {
-		if strings.HasPrefix(filename, prefix) || base != filename && strings.HasPrefix(base, prefix) {
+		if strings.HasPrefix(base, prefix) {
 			return true
 		}
 	}
