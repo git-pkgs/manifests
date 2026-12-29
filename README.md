@@ -64,6 +64,7 @@ func main() {
 | dub | dub.json, dub.sdl | |
 | elm | elm.json, elm-package.json | |
 | flix | flix.toml | |
+| fpm | fpm.toml | |
 | gem | Gemfile, gems.rb, *.gemspec | Gemfile.lock, gems.locked |
 | git | .gitmodules | |
 | github-actions | .github/workflows/*.yml, .github/workflows/*.yaml, action.yml, action.yaml | .github/workflows/actions.lock |
@@ -366,6 +367,19 @@ version keeps its hash in `Integrity` and has an empty `Version`.
 **bun.lockb:** the binary lockfile Bun wrote before `bun.lock` is read directly, without running Bun. Only format 2 is accepted, which is the only one Bun 1.x reads. Registry packages carry their version, tarball URL and integrity. GitHub, Git and tarball URL packages carry a `Source` with the resolved commit or URL and no `Version`. Packages the root or a workspace depends on are `Direct`. Scope comes from the paths that reach a package from a workspace: `runtime` when one avoids dev and optional edges, `optional` when one avoids dev edges and `development` otherwise. The root, workspaces and local `file:` and `link:` packages are skipped.
 
 **Supplement files:** go.sum is parsed as a supplement rather than a lockfile. It provides integrity hashes that can be matched against go.mod dependencies by name and version, but it doesn't represent a standalone dependency tree.
+
+**Fortran Package Manager** (`fpm.toml`) reports root and executable
+dependencies as runtime, `dev-dependencies` and example dependencies as
+development, and test dependencies as test. Registry entries keep their
+namespace in `Source.Value` and their declared `v` in `Version`. Git URLs,
+branches, tags, revisions and local paths stay in `Source`. A metapackage
+keeps its explicit `*`. Requested features appear in `Extras`. Dependencies
+enabled by a feature carry its path in `Marker`, including any compiler or
+platform condition such as `features.fast.linux`. Feature dependencies and
+feature executables are optional, while examples and tests retain their
+development and test scopes. The parser reports the package version only
+when it starts with a digit. It does not read version files, fetch
+dependencies or assign PURLs.
 
 **Flix:** The package name in `flix.toml` keeps the full `github:owner/repo`
 identifier used by dependents. It falls back to the legacy name if no
