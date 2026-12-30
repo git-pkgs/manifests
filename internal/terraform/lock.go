@@ -19,7 +19,7 @@ type lockParser struct{}
 // Parse reads the provider blocks of a dependency lock file. Module blocks are
 // reserved by Terraform and ignored, as Terraform does.
 func (p *lockParser) Parse(filename string, content []byte) (*core.Result, error) {
-	body, err := parseHCL(content)
+	body, err := parseHCL(content, false)
 	if err != nil {
 		return nil, &core.ParseError{Filename: filename, Err: err}
 	}

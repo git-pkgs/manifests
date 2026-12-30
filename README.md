@@ -90,7 +90,7 @@ func main() {
 | pypi | requirements.txt, *requirements*.in, requirements/**/*.in, requirements/**/*.txt, Pipfile, pyproject.toml, setup.py, setup.cfg, pants.toml, *.dist-info/METADATA, PKG-INFO | Pipfile.lock, poetry.lock, pdm.lock, uv.lock, pip-dependency-graph.json, pip-resolved-dependencies.txt, pylock.toml, pylock.*.toml, pip-inspect.deplock |
 | rpm | *.spec | |
 | swift | Package.swift, Package@swift-*.swift | Package.resolved |
-| terraform | | .terraform.lock.hcl |
+| terraform | *.tf, *.tofu | .terraform.lock.hcl |
 | vagrant | Vagrantfile | |
 | vcpkg | vcpkg.json, ports/*/CONTROL | |
 
@@ -437,6 +437,42 @@ port, so userinfo, a query, a fragment or a percent-escape never reaches
 `RegistryURL` or the PURL. The file does not record which
 providers are direct.
 
+Terraform and OpenTofu configuration files (`*.tf` and `*.tofu`) are read one
+file at a time with the same reader, so no variable, module or other file in
+the directory is read. Here templates and heredocs are values the parser
+skips rather than errors. Two kinds of entry are declarations and direct
+`runtime` dependencies:
+
+- Each `terraform { required_providers { ... } }` entry, located as
+  `terraform/required_providers/<local name>`. The object form gives `source`
+  and `version`, the legacy string form gives only a version, and a missing
+  `source` implies `hashicorp/<local name>`, as Terraform does. The source is
+  case-folded, and an entry whose source is not a literal string, a built-in
+  provider such as `terraform.io/builtin/terraform` and a local name that is
+  not lowercase letters, digits and dashes are skipped.
+- Each top-level `module "<name>"` block with a literal `source`, located as
+  `module/<name>`. The source is classified in Terraform's order. A `./` or
+  `../` path is a `path` `Source`. A registry address
+  `[<hostname>/]<namespace>/<name>/<system>`, with any `//subdir` dropped,
+  is named `<namespace>/<name>/<system>` with its `version` constraint.
+  Anything else is a remote package named by the module's own name, without a
+  PURL. `git::` URLs, `git@host:path`, `github.com/...` and `bitbucket.org/...`
+  are a `git` `Source` with the URL Terraform clones, `?ref=` as `Ref` and a
+  `//subdir` as `Rel`. Other getters such as `s3::`, `gcs::` and `hg::` and
+  plain `http(s)` archives are a `url` `Source`. Credentials and every other
+  query parameter are dropped, because go-getter reads keys such as `sshkey`
+  and `aws_access_key_secret` from the query. A version on a remote module is
+  ignored, as Terraform rejects it. Sources Terraform would read as an
+  absolute path or another shorthand are skipped.
+
+Registry entries get a `terraform` PURL without a version. A hostname other
+than `registry.terraform.io` sets `RegistryURL` and a `repository_url`
+qualifier. In a `.tofu` file, which only OpenTofu reads, a hostless address
+resolves against `registry.opentofu.org`. A `.tf` file can be used by either
+tool, so its hostless addresses use the Terraform registry. A package called
+by several module blocks is one dependency with the first version, while each
+call stays a declaration.
+
 **Config files:** package manager configuration that redirects installs to another registry is parsed with kind `config` and fills `Registries` instead of `Dependencies`. `.npmrc` is a config file too and still reports `Publication.Provenance`.
 
 | File | Ecosystem | Entries |
@@ -776,7 +812,7 @@ requirements files, `pyproject.toml`, `pants.toml`, Python Core Metadata
 `jsonnetfile.json`, `pom.xml`, Gradle version catalogs, Gradle module metadata, Ivy-style
 `dependencies.properties`, OSGi `META-INF/MANIFEST.MF`, NuGet project and package files,
 `Directory.Packages.props`, pnpm catalogs in `pnpm-workspace.yaml`, Chef
-manifests and `Vagrantfile`. The Maven
+manifests, Terraform and OpenTofu `*.tf` and `*.tofu` files and `Vagrantfile`. The Maven
 parser includes parents, dependencies, dependency management, plugins, plugin
 dependencies, plugin management, build extensions and their profile-scoped
 forms.

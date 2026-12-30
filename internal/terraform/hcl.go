@@ -18,6 +18,8 @@ const (
 	hclString
 	hclPunct
 	hclNewline
+	// hclTemplate is a string with interpolation or a heredoc, which only evaluation can read.
+	hclTemplate
 )
 
 type hclToken struct {
@@ -26,9 +28,11 @@ type hclToken struct {
 }
 
 // hclBody holds the literal attributes and nested blocks of an HCL body.
-// Values that are not string literals or lists of them are recorded as non-literal.
+// Values that are not string literals or lists or objects of them are recorded as non-literal.
 type hclBody struct {
-	attrs  map[string]hclValue
+	attrs map[string]hclValue
+	// order lists attribute names in source order.
+	order  []string
 	blocks []hclBlock
 }
 
@@ -42,28 +46,32 @@ type hclValue struct {
 	literal bool
 	str     *string
 	list    []string
+	object  map[string]hclValue
+}
+
+func (v hclValue) asString() (string, bool) {
+	if !v.literal || v.str == nil {
+		return "", false
+	}
+	return *v.str, true
 }
 
 func (b *hclBody) stringAttr(name string) (string, bool) {
-	value, ok := b.attrs[name]
-	if !ok || !value.literal || value.str == nil {
-		return "", false
-	}
-	return *value.str, true
+	return b.attrs[name].asString()
 }
 
 func (b *hclBody) listAttr(name string) []string {
-	value, ok := b.attrs[name]
-	if !ok || !value.literal || value.str != nil {
+	value := b.attrs[name]
+	if !value.literal || value.str != nil || value.object != nil {
 		return nil
 	}
 	return value.list
 }
 
 // parseHCL reads HCL native syntax structurally, without evaluating expressions.
-// Templates and heredocs are rejected because they cannot be read without evaluation.
-func parseHCL(content []byte) (*hclBody, error) {
-	tokens, err := tokenizeHCL(string(content))
+// Templates and heredocs are non-literal values when templates is set and an error otherwise.
+func parseHCL(content []byte, templates bool) (*hclBody, error) {
+	tokens, err := tokenizeHCL(string(content), templates)
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +86,7 @@ func parseHCL(content []byte) (*hclBody, error) {
 	return body, nil
 }
 
-func tokenizeHCL(src string) ([]hclToken, error) {
+func tokenizeHCL(src string, templates bool) ([]hclToken, error) {
 	src = strings.TrimPrefix(src, "\ufeff")
 	var tokens []hclToken
 	for i := 0; i < len(src); {
@@ -100,13 +108,25 @@ func tokenizeHCL(src string) ([]hclToken, error) {
 			}
 			i += end + 4
 		case strings.HasPrefix(src[i:], "<<"):
-			return nil, errors.New("heredoc strings are not supported")
-		case c == '"':
-			text, n, err := readHCLString(src[i:])
+			if !templates {
+				return nil, errors.New("heredoc strings are not supported")
+			}
+			n, err := skipHCLHeredoc(src[i:])
 			if err != nil {
 				return nil, err
 			}
-			tokens = append(tokens, hclToken{kind: hclString, text: text})
+			tokens = append(tokens, hclToken{kind: hclTemplate})
+			i += n
+		case c == '"':
+			text, n, template, err := readHCLString(src[i:], templates)
+			if err != nil {
+				return nil, err
+			}
+			kind := hclString
+			if template {
+				kind = hclTemplate
+			}
+			tokens = append(tokens, hclToken{kind: kind, text: text})
 			i += n
 		case isHCLWordByte(c):
 			start := i
@@ -127,32 +147,99 @@ func isHCLWordByte(c byte) bool {
 	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-' || c == '.'
 }
 
-// readHCLString reads a quoted string at the start of src, returning its value and length.
-func readHCLString(src string) (string, int, error) {
+// readHCLString reads a quoted string at the start of src, returning its value, its
+// length and whether it holds a template sequence, which is an error unless templates is set.
+func readHCLString(src string, templates bool) (string, int, bool, error) {
 	var out strings.Builder
+	template := false
 	for i := 1; i < len(src); i++ {
 		c := src[i]
 		switch {
 		case c == '"':
-			return out.String(), i + 1, nil
+			return out.String(), i + 1, template, nil
 		case c == '\n':
-			return "", 0, errors.New("unterminated string")
+			return "", 0, false, errors.New("unterminated string")
 		case strings.HasPrefix(src[i:], "$${"), strings.HasPrefix(src[i:], "%%{"):
 			out.WriteString(src[i+1 : i+3])
 			i += 2
 		case strings.HasPrefix(src[i:], "${"), strings.HasPrefix(src[i:], "%{"):
-			return "", 0, errors.New("string templates are not supported")
+			if !templates {
+				return "", 0, false, errors.New("string templates are not supported")
+			}
+			n, err := skipHCLInterpolation(src[i:])
+			if err != nil {
+				return "", 0, false, err
+			}
+			template = true
+			i += n - 1
 		case c == '\\':
 			n, err := readHCLEscape(src[i:], &out)
 			if err != nil {
-				return "", 0, err
+				return "", 0, false, err
 			}
 			i += n - 1
 		default:
 			out.WriteByte(c)
 		}
 	}
-	return "", 0, errors.New("unterminated string")
+	return "", 0, false, errors.New("unterminated string")
+}
+
+// skipHCLInterpolation returns the length of the ${...} or %{...} sequence at the start of
+// src, skipping quoted strings nested in it.
+func skipHCLInterpolation(src string) (int, error) {
+	depth := 0
+	for i := 1; i < len(src); i++ {
+		switch src[i] {
+		case '{':
+			depth++
+		case '}':
+			depth--
+			if depth == 0 {
+				return i + 1, nil
+			}
+		case '"':
+			_, n, _, err := readHCLString(src[i:], true)
+			if err != nil {
+				return 0, err
+			}
+			i += n - 1
+		}
+	}
+	return 0, errors.New("unterminated template sequence")
+}
+
+// skipHCLHeredoc returns the length of the <<MARKER or <<-MARKER heredoc at the start of
+// src, up to its closing marker line.
+func skipHCLHeredoc(src string) (int, error) {
+	header, rest, ok := strings.Cut(src, "\n")
+	if !ok {
+		return 0, errors.New("unterminated heredoc")
+	}
+	marker := strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(header, "<<"), "-"), "\r")
+	if marker == "" || !isHCLIdentifier(marker) {
+		return 0, errors.New("invalid heredoc marker")
+	}
+	n := len(header) + 1
+	for rest != "" {
+		line, next, _ := strings.Cut(rest, "\n")
+		if strings.TrimSpace(line) == marker {
+			return n + len(strings.TrimSuffix(line, "\r")), nil
+		}
+		n += len(line) + 1
+		rest = next
+	}
+	return 0, errors.New("unterminated heredoc")
+}
+
+func isHCLIdentifier(s string) bool {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c == '.' || !isHCLWordByte(c) || i == 0 && (c == '-' || c >= '0' && c <= '9') {
+			return false
+		}
+	}
+	return true
 }
 
 func readHCLEscape(src string, out *strings.Builder) (int, error) {
@@ -240,6 +327,7 @@ func (p *hclParser) body(depth int) (*hclBody, error) {
 			// HCL rejects a repeated argument, so the first is kept.
 			if _, exists := body.attrs[tok.text]; !exists {
 				body.attrs[tok.text] = value
+				body.order = append(body.order, tok.text)
 			}
 			continue
 		}
@@ -303,6 +391,9 @@ func literalValue(tokens []hclToken) hclValue {
 	if len(tokens) == 1 && tokens[0].kind == hclString {
 		return hclValue{literal: true, str: &tokens[0].text}
 	}
+	if len(tokens) >= 2 && isHCLPunct(tokens[0], "{") && isHCLPunct(tokens[len(tokens)-1], "}") {
+		return objectValue(tokens[1 : len(tokens)-1])
+	}
 	if len(tokens) < 2 || !isHCLPunct(tokens[0], "[") || !isHCLPunct(tokens[len(tokens)-1], "]") {
 		return hclValue{}
 	}
@@ -325,4 +416,40 @@ func literalValue(tokens []hclToken) hclValue {
 
 func isHCLPunct(tok hclToken, text string) bool {
 	return tok.kind == hclPunct && tok.text == text
+}
+
+// objectValue reads key = value members separated by commas or newlines. An object
+// with any other shape, such as a for expression, is non-literal.
+func objectValue(tokens []hclToken) hclValue {
+	object := make(map[string]hclValue)
+	start, nesting := 0, 0
+	for i := 0; i <= len(tokens); i++ {
+		if i < len(tokens) {
+			tok := tokens[i]
+			if tok.kind == hclPunct {
+				switch tok.text {
+				case "(", "[", "{":
+					nesting++
+				case ")", "]", "}":
+					nesting--
+				}
+			}
+			if nesting > 0 || tok.kind != hclNewline && !isHCLPunct(tok, ",") {
+				continue
+			}
+		}
+		member := tokens[start:i]
+		start = i + 1
+		if len(member) == 0 {
+			continue
+		}
+		if len(member) < 3 || member[0].kind != hclWord && member[0].kind != hclString ||
+			!isHCLPunct(member[1], "=") && !isHCLPunct(member[1], ":") {
+			return hclValue{}
+		}
+		if _, exists := object[member[0].text]; !exists {
+			object[member[0].text] = literalValue(member[2:])
+		}
+	}
+	return hclValue{literal: true, object: object}
 }
