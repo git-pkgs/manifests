@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "dependencies": [
+    {
+      "source": {
+        "git": {
+          "remote": "https://git.example.org/ops/mixins.git",
+          "subdir": "lib/dashboards"
+        }
+      },
+      "version": "0123456789abcdef0123456789abcdef01234567",
+      "sum": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+    },
+    {
+      "source": {
+        "git": {
+          "remote": "ssh://git@git.example.org/ops/base.git",
+          "subdir": ""
+        }
+      },
+      "version": "fedcba9876543210fedcba9876543210fedcba98"
+    }
+  ],
+  "legacyImports": false
+}
