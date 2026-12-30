@@ -37,6 +37,7 @@ import (
 	_ "github.com/git-pkgs/manifests/internal/helm"
 	_ "github.com/git-pkgs/manifests/internal/hex"
 	_ "github.com/git-pkgs/manifests/internal/ips"
+	_ "github.com/git-pkgs/manifests/internal/jsonnet"
 	_ "github.com/git-pkgs/manifests/internal/julia"
 	_ "github.com/git-pkgs/manifests/internal/lake"
 	_ "github.com/git-pkgs/manifests/internal/luarocks"

@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "dependencies": [
+    {
+      "name": "dashboards",
+      "source": {
+        "git": {
+          "remote": "https://git.example.org/ops/mixins.git",
+          "subdir": "lib/dashboards"
+        }
+      },
+      "version": "v2.0.0"
+    },
+    {
+      "source": {
+        "git": {
+          "remote": "git@git.example.org:ops/mixins.git",
+          "subdir": "lib/alerts"
+        }
+      },
+      "version": "main"
+    },
+    {
+      "source": {
+        "local": {
+          "directory": "../shared"
+        }
+      },
+      "version": ""
+    }
+  ],
+  "legacyImports": false
+}

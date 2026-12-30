@@ -75,6 +75,7 @@ func main() {
 | helm | Chart.yaml, requirements.yaml | Chart.lock, requirements.lock |
 | hex | mix.exs, gleam.toml, rebar.config, *.app.src | mix.lock, rebar.lock |
 | ips | *.p5m | |
+| jsonnet | jsonnetfile.json | jsonnetfile.lock.json |
 | julia | Project.toml, REQUIRE | Manifest.toml |
 | lean | lakefile.toml, lakefile.lean | lake-manifest.json |
 | luarocks | *.rockspec | |
@@ -119,6 +120,21 @@ Modules have build scope. Manifest entries are direct; the lockfile does not
 distinguish direct and transitive dependencies. Entries retain the
 registry-qualified module name in `Name` and `buf` in `Ecosystem`. Their PURL
 is empty because Buf has no registered PURL type.
+
+### Jsonnet Bundler
+
+For [Jsonnet Bundler](https://github.com/jsonnet-bundler/jsonnet-bundler),
+`jsonnetfile.json` reports direct Git and local dependencies in source order.
+Each declaration points to its zero-based `dependencies/<index>` location.
+Local directories stay as literal paths without a PURL. The parser never
+opens them.
+
+Git dependency names include the host, repository and optional subdirectory.
+For example, two libraries under `lib/alerts` and `lib/dashboards` in the same
+repository have distinct names and Git PURL subpaths. The manifest keeps the
+requested ref in `Version` and leaves the PURL unversioned. The lockfile
+reports only Git pins, with the commit in `Version` and the PURL, and any
+`sum` in `Integrity`. Directness is unknown for lockfile entries.
 
 ### npm workspace links
 
@@ -339,6 +355,7 @@ replacement can install a different source than the declared repository.
 | renv.lock | | ✓ | | |
 | shard.lock | | | | |
 | flake.lock | | ✓ | | |
+| jsonnetfile.lock.json | | ✓ | | |
 | nix/sources.json, npins/sources.json | | ✓ | | |
 | Brewfile.lock.json | | ✓ | | ✓ |
 | lake-manifest.json | ✓ | | | ✓ |
@@ -754,7 +771,7 @@ Parsers that do not preserve source locations leave `Declarations` empty.
 Declarations are available for `package.json`, Cargo manifests, `go.mod`, Python
 requirements files, `pyproject.toml`, `pants.toml`, Python Core Metadata
 (`*.dist-info/METADATA` and `PKG-INFO`), GitHub Actions workflows, `gleam.toml`, `flix.toml`,
-`pom.xml`, Gradle version catalogs, Gradle module metadata, Ivy-style
+`jsonnetfile.json`, `pom.xml`, Gradle version catalogs, Gradle module metadata, Ivy-style
 `dependencies.properties`, OSGi `META-INF/MANIFEST.MF`, NuGet project and package files,
 `Directory.Packages.props`, pnpm catalogs in `pnpm-workspace.yaml`, Chef
 manifests and `Vagrantfile`. The Maven
