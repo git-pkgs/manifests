@@ -752,7 +752,8 @@ with no recorded source keep a `cran` PURL.
 
 Parsers that do not preserve source locations leave `Declarations` empty.
 Declarations are available for `package.json`, Cargo manifests, `go.mod`, Python
-requirements files, `pyproject.toml`, `pants.toml`, GitHub Actions workflows, `gleam.toml`, `flix.toml`,
+requirements files, `pyproject.toml`, `pants.toml`, Python Core Metadata
+(`*.dist-info/METADATA` and `PKG-INFO`), GitHub Actions workflows, `gleam.toml`, `flix.toml`,
 `pom.xml`, Gradle version catalogs, Gradle module metadata, Ivy-style
 `dependencies.properties`, OSGi `META-INF/MANIFEST.MF`, NuGet project and package files,
 `Directory.Packages.props`, pnpm catalogs in `pnpm-workspace.yaml`, Chef
