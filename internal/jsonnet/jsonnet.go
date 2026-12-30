@@ -68,6 +68,19 @@ func (p parser) Parse(filename string, content []byte) (*core.Result, error) {
 
 var commitID = regexp.MustCompile(`^([[:xdigit:]]{40}|[[:xdigit:]]{64})$`)
 
+// Jsonnet Bundler also accepts host/owner/repo with an implicit HTTPS scheme.
+var shorthandRemote = regexp.MustCompile(`^[[:alnum:]][[:alnum:].-]{1,61}[[:alnum:]]\.[[:alpha:]]{2,}/[[:alnum:]_.~-]+(/[[:alnum:]_.-]+)+$`)
+
+func gitCoordinate(remote string) string {
+	if scheme, _, ok := strings.Cut(remote, ":"); ok && strings.EqualFold(scheme, "file") {
+		return ""
+	}
+	if shorthandRemote.MatchString(remote) {
+		remote = "https://" + remote
+	}
+	return core.GitCoordinate(remote)
+}
+
 func (p parser) parseDependency(entry dependency) core.Dependency {
 	git, local := entry.Source.Git, entry.Source.Local
 	if local != nil && git == nil && p.kind == core.Manifest {
@@ -82,7 +95,7 @@ func (p parser) parseDependency(entry dependency) core.Dependency {
 
 	// A legacy import alias can differ from the package's repository and subdirectory.
 	remote := core.WithoutCredentials(git.Remote)
-	repo := core.GitCoordinate(remote)
+	repo := gitCoordinate(remote)
 	subdir := strings.TrimSuffix(strings.TrimPrefix(git.Subdir, "/"), "/")
 	if !fs.ValidPath(repo) || strings.ContainsRune(repo, '\\') || strings.ContainsRune(subdir, '\\') ||
 		(subdir != "" && (subdir == "." || !fs.ValidPath(subdir))) {

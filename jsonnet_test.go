@@ -94,6 +94,26 @@ func TestJsonnetMixedEntries(t *testing.T) {
 	}
 }
 
+func TestJsonnetShorthandRemote(t *testing.T) {
+	const input = `{"dependencies":[
+		{"source":{"git":{"remote":"../git.example.org/team/lib"}}},
+		{"source":{"git":{"remote":"vendor/team/lib"}}},
+		{"source":{"git":{"remote":"file:/srv/git/local.git"}}},
+		{"source":{"git":{"remote":"git.example.org/team"}}},
+		{"source":{"git":{"remote":"git.example.org/team/lib.git","subdir":"dashboards"}},"version":"0123456789abcdef0123456789abcdef01234567"}
+	]}`
+	for _, file := range []string{"jsonnetfile.json", "jsonnetfile.lock.json"} {
+		r, err := Parse(file, []byte(input))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(r.Dependencies) != 1 || r.Dependencies[0].Name != "git.example.org/team/lib/dashboards" ||
+			r.Dependencies[0].Source.Value != "git.example.org/team/lib.git" {
+			t.Errorf("%s: got %+v", file, r.Dependencies)
+		}
+	}
+}
+
 func TestJsonnetInvalidDocument(t *testing.T) {
 	for _, input := range []string{`{`, `{"dependencies":{}}`, `{"version":2,"dependencies":[]}`} {
 		_, err := Parse("jsonnetfile.json", []byte(input))
