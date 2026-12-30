@@ -86,7 +86,7 @@ func main() {
 | nuget | *.csproj, *.vbproj, *.fsproj, *.nuspec, packages.config, Directory.Packages.props, Project.json | packages.lock.json, paket.lock, project.assets.json, *.deps.json, Project.lock.json |
 | opam | opam, *.opam | |
 | pub | pubspec.yaml | pubspec.lock |
-| pypi | requirements.txt, *requirements*.in, requirements/**/*.in, requirements/**/*.txt, Pipfile, pyproject.toml, setup.py, setup.cfg, pants.toml | Pipfile.lock, poetry.lock, pdm.lock, uv.lock, pip-dependency-graph.json, pip-resolved-dependencies.txt, pylock.toml, pylock.*.toml, pip-inspect.deplock |
+| pypi | requirements.txt, *requirements*.in, requirements/**/*.in, requirements/**/*.txt, Pipfile, pyproject.toml, setup.py, setup.cfg, pants.toml, *.dist-info/METADATA, PKG-INFO | Pipfile.lock, poetry.lock, pdm.lock, uv.lock, pip-dependency-graph.json, pip-resolved-dependencies.txt, pylock.toml, pylock.*.toml, pip-inspect.deplock |
 | rpm | *.spec | |
 | swift | Package.swift, Package@swift-*.swift | Package.resolved |
 | terraform | | .terraform.lock.hcl |
@@ -643,15 +643,16 @@ type Declaration struct {
 Python requirements written as PEP 508 strings keep their extras and
 environment marker. This covers `requirements.txt`, the `[project]`
 dependencies, optional dependencies and `build-system.requires` of
-`pyproject.toml`, `setup.cfg`, `setup.py` and Pants plugins. For the requirement below, `Name` is `requests` and `Version` is
+`pyproject.toml`, `setup.cfg`, `setup.py`, Pants plugins and `Requires-Dist` headers in
+Python Core Metadata (`*.dist-info/METADATA` and `PKG-INFO`). For the requirement below, `Name` is `requests` and `Version` is
 `>=2`, while `Extras` is `["socks"]` and `Marker` is `python_version < '3.12'`:
 
 ```text
 requests[socks]>=2; python_version < '3.12'
 ```
 
-The formats that report declarations (`requirements.txt`, `pyproject.toml` and `pants.toml`)
-set the same fields there, with the whole string in `Requirement`. Markers are
+The formats that report declarations (`requirements.txt`, `pyproject.toml`, `pants.toml`,
+`*.dist-info/METADATA` and `PKG-INFO`) set the same fields there, with the whole string in `Requirement`. Markers are
 not evaluated, so a package listed twice under different markers gives two
 entries. A direct reference such as `pip @ https://...` has an empty `Version`.
 In `requirements.txt`, per-requirement options such as `--hash` and line
@@ -751,7 +752,8 @@ with no recorded source keep a `cran` PURL.
 
 Parsers that do not preserve source locations leave `Declarations` empty.
 Declarations are available for `package.json`, Cargo manifests, `go.mod`, Python
-requirements files, `pyproject.toml`, `pants.toml`, GitHub Actions workflows, `gleam.toml`, `flix.toml`,
+requirements files, `pyproject.toml`, `pants.toml`, Python Core Metadata
+(`*.dist-info/METADATA` and `PKG-INFO`), GitHub Actions workflows, `gleam.toml`, `flix.toml`,
 `pom.xml`, Gradle version catalogs, Gradle module metadata, Ivy-style
 `dependencies.properties`, OSGi `META-INF/MANIFEST.MF`, NuGet project and package files,
 `Directory.Packages.props`, pnpm catalogs in `pnpm-workspace.yaml`, Chef
@@ -940,6 +942,11 @@ white space, `Homepage` from `projectUrl` plus `Readme` from `readme`, with the
 `repository` URL, `licenseUrl` and `iconUrl` as `Links`.
 `*.app.src` fills `Description` from `description`, with each `links` entry as
 a `Links` item under its own label.
+Python Core Metadata (`*.dist-info/METADATA` and `PKG-INFO`) fills `Summary`,
+`Keywords`, `Homepage` (from `Home-page`), `Links` (from repeated
+`Project-URL` headers), `DescriptionContentType` (from
+`Description-Content-Type`), and `Description` from the message body or legacy
+`Description` header, without reading files from disk.
 
 ### Registry
 
