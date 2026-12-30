@@ -2,6 +2,7 @@ package terraform
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/git-pkgs/manifests/internal/core"
@@ -22,6 +23,7 @@ func TestModuleRegistryAddress(t *testing.T) {
 		"hashicorp/consul/AWS":                      {},
 		"hashicorp/-consul/aws":                     {},
 		"hashicorp/consul/aws?ref=v1":               {},
+		"hashicorp/consul/aws//sub?ref=v1":          {},
 		"hashicorp/consul":                          {},
 		"a/b/c/d/e":                                 {},
 		"s3-eu-west-1.amazonaws.com/bucket/vpc.zip": {},
@@ -35,21 +37,27 @@ func TestModuleRegistryAddress(t *testing.T) {
 
 func TestRemoteModuleSource(t *testing.T) {
 	for source, want := range map[string]core.Source{
-		"git::https://example.com/a.git":                    {Kind: core.SourceGit, Value: "https://example.com/a.git"},
-		"git::https://u:p@example.com/a.git?ref=v1&depth=1": {Kind: core.SourceGit, Value: "https://example.com/a.git", Ref: "v1"},
-		"git::ssh://git@example.com/a.git//sub?sshkey=abc":  {Kind: core.SourceGit, Value: "ssh://git@example.com/a.git", Rel: "sub"},
-		"git@example.com:org/a.git":                         {Kind: core.SourceGit, Value: "ssh://git@example.com/org/a.git"},
-		"git::git@example.com:org/a.git":                    {Kind: core.SourceGit, Value: "ssh://git@example.com/org/a.git"},
-		"github.com/org/repo/sub/dir//more?ref=x":           {Kind: core.SourceGit, Value: "https://github.com/org/repo.git", Ref: "x", Rel: "sub/dir/more"},
-		"github.com/org/repo.git":                           {Kind: core.SourceGit, Value: "https://github.com/org/repo.git"},
-		"hg::http://example.com/vpc.hg?ref=default":         {Kind: core.SourceURL, Value: "hg::http://example.com/vpc.hg"},
-		"gcs::https://www.googleapis.com/storage/v1/b/m":    {Kind: core.SourceURL, Value: "gcs::https://www.googleapis.com/storage/v1/b/m"},
-		"https://u:p@example.com/m.zip?archive=zip":         {Kind: core.SourceURL, Value: "https://example.com/m.zip"},
-		"github.com/org":                                    {},
-		"example.com/module.zip":                            {},
-		"/abs/path/module":                                  {},
-		"::https://example.com/m.zip":                       {},
-		"a/b::https://example.com/m.zip":                    {},
+		"git::https://example.com/a.git":                      {Kind: core.SourceGit, Value: "https://example.com/a.git"},
+		"git::https://u:p@example.com/a.git?ref=v1&depth=1":   {Kind: core.SourceGit, Value: "https://example.com/a.git", Ref: "v1"},
+		"git::ssh://git@example.com/a.git//sub?sshkey=abc":    {Kind: core.SourceGit, Value: "ssh://git@example.com/a.git", Rel: "sub"},
+		"git@example.com:org/a.git":                           {Kind: core.SourceGit, Value: "ssh://git@example.com/org/a.git"},
+		"git::git@example.com:org/a.git":                      {Kind: core.SourceGit, Value: "ssh://git@example.com/org/a.git"},
+		"github.com/org/repo/sub/dir//more?ref=x":             {Kind: core.SourceGit, Value: "https://github.com/org/repo.git", Ref: "x", Rel: "sub/dir/more"},
+		"github.com/org/repo.git":                             {Kind: core.SourceGit, Value: "https://github.com/org/repo.git"},
+		"hg::http://example.com/vpc.hg?ref=default":           {Kind: core.SourceURL, Value: "hg::http://example.com/vpc.hg"},
+		"gcs::https://www.googleapis.com/storage/v1/b/m":      {Kind: core.SourceURL, Value: "gcs::https://www.googleapis.com/storage/v1/b/m"},
+		"https://u:p@example.com/m.zip?archive=zip":           {Kind: core.SourceURL, Value: "https://example.com/m.zip"},
+		"https://example.com/mod.zip?token=abc//MARKER":       {Kind: core.SourceURL, Value: "https://example.com/mod.zip"},
+		"git::https://example.com/a.git?sshkey=abc//X&ref=v1": {Kind: core.SourceGit, Value: "https://example.com/a.git", Ref: "v1"},
+		"git::github.com/org/repo?ref=v1":                     {Kind: core.SourceGit, Value: "https://github.com/org/repo.git", Ref: "v1"},
+		"git::bitbucket.org/org/repo":                         {Kind: core.SourceGit, Value: "https://bitbucket.org/org/repo.git"},
+		"git://example.com/repo.git//sub?ref=v1":              {Kind: core.SourceGit, Value: "git://example.com/repo.git", Ref: "v1", Rel: "sub"},
+		"hg::github.com/org/repo":                             {},
+		"github.com/org":                                      {},
+		"example.com/module.zip":                              {},
+		"/abs/path/module":                                    {},
+		"::https://example.com/m.zip":                         {},
+		"a/b::https://example.com/m.zip":                      {},
 	} {
 		got, ok := remoteModuleSource(source)
 		if ok != (want.Kind != "") || got != want {
@@ -88,6 +96,10 @@ module "b" {
   source  = "corp/net/aws"
   version = "2.0.0"
 }
+module "explicit" {
+  source  = "registry.terraform.io/corp/net/aws"
+  version = "3.0.0"
+}
 module "c" { source = "${var.s}" }
 module "d" {}
 module "e" "extra" { source = "corp/x/aws" }
@@ -117,7 +129,7 @@ terraform {
 	for _, d := range res.Declarations {
 		got = append(got, d.Location+" "+d.Name+"@"+d.Version)
 	}
-	want := []string{"module/a corp/net/aws@1.0.0", "module/b corp/net/aws@2.0.0",
+	want := []string{"module/a corp/net/aws@1.0.0", "module/b corp/net/aws@2.0.0", "module/explicit corp/net/aws@3.0.0",
 		"terraform/required_providers/dup hashicorp/dup@1.0", "terraform/required_providers/dup/2 hashicorp/dup@2.0"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("declarations = %q, want %q", got, want)
@@ -146,11 +158,15 @@ d = { source = "s", version = "v", nested = { k = "x" }, list = ["a"], other = v
 e = { for k, v in var.m : k => v }
 f = "$${literal}"
 g = "%{ if true }yes%{ endif }"
+h = "${join(",", /* " */ ["a"])}"
+i = "${join(",", # "
+  ["a"])}"
+é = "unicode"
 `), true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"a", "b", "c", "e", "g"} {
+	for _, name := range []string{"a", "b", "c", "e", "g", "h", "i"} {
 		if v := body.attrs[name]; v.literal {
 			t.Errorf("%s = %+v, want non-literal", name, v)
 		}
@@ -163,8 +179,21 @@ g = "%{ if true }yes%{ endif }"
 		!reflect.DeepEqual(d.object["list"].list, []string{"a"}) {
 		t.Errorf("d = %+v", d)
 	}
-	if !reflect.DeepEqual(body.order, []string{"a", "b", "c", "d", "e", "f", "g"}) {
+	if s, _ := body.stringAttr("é"); s != "unicode" {
+		t.Errorf("é = %q", s)
+	}
+	if !reflect.DeepEqual(body.order, []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "é"}) {
 		t.Errorf("order = %q", body.order)
+	}
+
+	nested := func(levels int) []byte {
+		return []byte("a = " + strings.Repeat(`"${`, levels) + `"ok"` + strings.Repeat(`}"`, levels) + "\n")
+	}
+	if _, err := parseHCL(nested(maxHCLDepth), true); err != nil {
+		t.Errorf("%d nested templates: %v", maxHCLDepth, err)
+	}
+	if _, err := parseHCL(nested(1_000_000), true); err == nil {
+		t.Error("expected an error for deeply nested templates")
 	}
 
 	for _, content := range []string{
@@ -174,6 +203,8 @@ g = "%{ if true }yes%{ endif }"
 		"a = <<\nx\n",
 		"a = <<EOT",
 		"a = <<9X\n9X\n",
+		"a = \"${ /* unterminated\"",
+		"a = " + strings.Repeat(`"${`, maxHCLDepth+1) + `"ok"` + strings.Repeat(`}"`, maxHCLDepth+1),
 	} {
 		if _, err := parseHCL([]byte(content), true); err == nil {
 			t.Errorf("expected an error for %q", content)

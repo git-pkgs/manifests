@@ -15,7 +15,10 @@ func init() {
 	core.Register("terraform", core.Manifest, &configParser{}, core.SuffixMatch(".tf", ".tofu"))
 }
 
-const opentofuRegistryHost = "registry.opentofu.org"
+const (
+	terraformRegistryHost = "registry.terraform.io"
+	opentofuRegistryHost  = "registry.opentofu.org"
+)
 
 var (
 	moduleRegistryName   = regexp.MustCompile(`^[0-9A-Za-z](?:[0-9A-Za-z_-]{0,62}[0-9A-Za-z])?$`)
@@ -73,7 +76,11 @@ func (p *configParser) Parse(filename string, content []byte) (*core.Result, err
 	for _, entry := range entries {
 		d := entry.declaration
 		declarations = append(declarations, d)
-		key := d.Name + "\x00" + entry.registryURL + "\x00" + d.Source.Value
+		registry := entry.registryURL
+		if registry == "https://"+terraformRegistryHost {
+			registry = ""
+		}
+		key := d.Name + "\x00" + registry + "\x00" + d.Source.Value
 		if seen[key] {
 			continue
 		}
@@ -145,7 +152,11 @@ func isLocalModuleSource(source string) bool {
 // moduleRegistryAddress reads [hostname/]namespace/name/system[//subdir], returning an empty
 // host for the default registry.
 func moduleRegistryAddress(source string) (host, name string, ok bool) {
-	pkg, _ := splitModuleSubdir(source)
+	pkg, _, query := splitModuleSubdir(source)
+	// A registry address cannot carry a query.
+	if strings.Contains(source, "?") || query != "" {
+		return "", "", false
+	}
 	parts := strings.Split(pkg, "/")
 	if len(parts) == 4 {
 		host = strings.ToLower(parts[0])
@@ -163,23 +174,20 @@ func moduleRegistryAddress(source string) (host, name string, ok bool) {
 	return host, strings.Join(parts, "/"), true
 }
 
-// splitModuleSubdir splits a //subdir suffix that is not part of a scheme's ://.
-func splitModuleSubdir(source string) (string, string) {
+// splitModuleSubdir separates the query, then a //subdir suffix that is not part of a
+// scheme's ://, so no query text can reach the subdirectory.
+func splitModuleSubdir(source string) (pkg, subdir, query string) {
+	pkg, query, _ = strings.Cut(source, "?")
 	offset := 0
-	if i := strings.Index(source, "://"); i >= 0 {
+	if i := strings.Index(pkg, "://"); i >= 0 {
 		offset = i + 3
 	}
-	i := strings.Index(source[offset:], "//")
+	i := strings.Index(pkg[offset:], "//")
 	if i < 0 {
-		return source, ""
+		return pkg, "", query
 	}
 	i += offset
-	subdir := source[i+2:]
-	query := ""
-	if q := strings.IndexByte(subdir, '?'); q >= 0 {
-		subdir, query = subdir[:q], subdir[q:]
-	}
-	return source[:i] + query, subdir
+	return pkg[:i], pkg[i+2:], query
 }
 
 // remoteModuleSource reads a Git, GitHub, Bitbucket or other remote source. Only a Git
@@ -191,12 +199,12 @@ func remoteModuleSource(source string) (core.Source, bool) {
 	} else if getter == "" || strings.ContainsAny(getter, "/:") {
 		return core.Source{}, false
 	}
-	address, subdir := splitModuleSubdir(address)
-	address, rawQuery, _ := strings.Cut(address, "?")
+	address, subdir, rawQuery := splitModuleSubdir(address)
 	query, _ := url.ParseQuery(rawQuery)
 
+	// Terraform applies its shorthand detectors after removing a forced getter.
 	switch {
-	case getter == "" && (strings.HasPrefix(address, "github.com/") || strings.HasPrefix(address, "bitbucket.org/")):
+	case (getter == "" || getter == "git") && (strings.HasPrefix(address, "github.com/") || strings.HasPrefix(address, "bitbucket.org/")):
 		parts := strings.Split(address, "/")
 		if len(parts) < 3 || parts[1] == "" || parts[2] == "" {
 			return core.Source{}, false
@@ -213,6 +221,9 @@ func remoteModuleSource(source string) (core.Source, bool) {
 		getter, address = "git", "ssh://git@"+m[1]+"/"+m[2]
 	case !strings.Contains(address, "://"):
 		return core.Source{}, false
+	case getter == "" && strings.HasPrefix(strings.ToLower(address), "git://"):
+		// go-getter picks its Git getter from the git scheme.
+		getter = "git"
 	}
 
 	address = core.WithoutCredentials(address)

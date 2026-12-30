@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -118,7 +119,7 @@ func tokenizeHCL(src string, templates bool) ([]hclToken, error) {
 			tokens = append(tokens, hclToken{kind: hclTemplate})
 			i += n
 		case c == '"':
-			text, n, template, err := readHCLString(src[i:], templates)
+			text, n, template, err := readHCLString(src[i:], templates, 0)
 			if err != nil {
 				return nil, err
 			}
@@ -128,10 +129,11 @@ func tokenizeHCL(src string, templates bool) ([]hclToken, error) {
 			}
 			tokens = append(tokens, hclToken{kind: kind, text: text})
 			i += n
-		case isHCLWordByte(c):
+		case isHCLWordStart(src[i:]):
 			start := i
-			for i < len(src) && isHCLWordByte(src[i]) {
-				i++
+			for i < len(src) && isHCLWordStart(src[i:]) {
+				_, size := utf8.DecodeRuneInString(src[i:])
+				i += size
 			}
 			tokens = append(tokens, hclToken{kind: hclWord, text: src[start:i]})
 		default:
@@ -143,13 +145,29 @@ func tokenizeHCL(src string, templates bool) ([]hclToken, error) {
 	return tokens, nil
 }
 
+// isHCLWordStart reports whether src starts with a word character: ASCII letters, digits,
+// _, - and . or a Unicode letter, digit or mark, which HCL identifiers allow.
+func isHCLWordStart(src string) bool {
+	if src == "" {
+		return false
+	}
+	if src[0] < utf8.RuneSelf {
+		return isHCLWordByte(src[0])
+	}
+	r, _ := utf8.DecodeRuneInString(src)
+	return r != utf8.RuneError && (unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r))
+}
+
 func isHCLWordByte(c byte) bool {
 	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-' || c == '.'
 }
 
 // readHCLString reads a quoted string at the start of src, returning its value, its
 // length and whether it holds a template sequence, which is an error unless templates is set.
-func readHCLString(src string, templates bool) (string, int, bool, error) {
+func readHCLString(src string, templates bool, depth int) (string, int, bool, error) {
+	if depth > maxHCLDepth {
+		return "", 0, false, errors.New("nesting too deep")
+	}
 	var out strings.Builder
 	template := false
 	for i := 1; i < len(src); i++ {
@@ -166,7 +184,7 @@ func readHCLString(src string, templates bool) (string, int, bool, error) {
 			if !templates {
 				return "", 0, false, errors.New("string templates are not supported")
 			}
-			n, err := skipHCLInterpolation(src[i:])
+			n, err := skipHCLInterpolation(src[i:], depth+1)
 			if err != nil {
 				return "", 0, false, err
 			}
@@ -186,24 +204,39 @@ func readHCLString(src string, templates bool) (string, int, bool, error) {
 }
 
 // skipHCLInterpolation returns the length of the ${...} or %{...} sequence at the start of
-// src, skipping quoted strings nested in it.
-func skipHCLInterpolation(src string) (int, error) {
-	depth := 0
+// src, skipping comments and the quoted strings nested in it.
+func skipHCLInterpolation(src string, depth int) (int, error) {
+	if depth > maxHCLDepth {
+		return 0, errors.New("nesting too deep")
+	}
+	braces := 0
 	for i := 1; i < len(src); i++ {
-		switch src[i] {
-		case '{':
-			depth++
-		case '}':
-			depth--
-			if depth == 0 {
+		switch {
+		case src[i] == '{':
+			braces++
+		case src[i] == '}':
+			braces--
+			if braces == 0 {
 				return i + 1, nil
 			}
-		case '"':
-			_, n, _, err := readHCLString(src[i:], true)
+		case src[i] == '"':
+			_, n, _, err := readHCLString(src[i:], true, depth)
 			if err != nil {
 				return 0, err
 			}
 			i += n - 1
+		case src[i] == '#' || strings.HasPrefix(src[i:], "//"):
+			end := strings.IndexByte(src[i:], '\n')
+			if end < 0 {
+				return 0, errors.New("unterminated template sequence")
+			}
+			i += end - 1
+		case strings.HasPrefix(src[i:], "/*"):
+			end := strings.Index(src[i+2:], "*/")
+			if end < 0 {
+				return 0, errors.New("unterminated comment")
+			}
+			i += end + 3
 		}
 	}
 	return 0, errors.New("unterminated template sequence")

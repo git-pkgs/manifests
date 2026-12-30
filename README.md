@@ -456,9 +456,10 @@ skips rather than errors. Two kinds of entry are declarations and direct
   `[<hostname>/]<namespace>/<name>/<system>`, with any `//subdir` dropped,
   is named `<namespace>/<name>/<system>` with its `version` constraint.
   Anything else is a remote package named by the module's own name, without a
-  PURL. `git::` URLs, `git@host:path`, `github.com/...` and `bitbucket.org/...`
-  are a `git` `Source` with the URL Terraform clones, `?ref=` as `Ref` and a
-  `//subdir` as `Rel`. Other getters such as `s3::`, `gcs::` and `hg::` and
+  PURL. `git::` and `git://` URLs, `git@host:path`, `github.com/...` and
+  `bitbucket.org/...`, also after `git::`, are a `git` `Source` with the URL
+  Terraform clones, `?ref=` as `Ref` and a `//subdir` as `Rel`. The query is
+  separated before the subdirectory, so query text never reaches `Rel`. Other getters such as `s3::`, `gcs::` and `hg::` and
   plain `http(s)` archives are a `url` `Source`. Credentials and every other
   query parameter are dropped, because go-getter reads keys such as `sshkey`
   and `aws_access_key_secret` from the query. A version on a remote module is
