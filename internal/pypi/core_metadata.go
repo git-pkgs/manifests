@@ -17,8 +17,6 @@ func init() {
 		))
 }
 
-// distInfoMetadataMatch matches *.dist-info/METADATA paths from Python wheels
-// and installed distributions without matching unrelated METADATA files.
 func distInfoMetadataMatch(filename string) bool {
 	name := strings.ReplaceAll(filename, `\`, "/")
 	if path.Base(name) != "METADATA" {
@@ -28,8 +26,6 @@ func distInfoMetadataMatch(filename string) bool {
 	return strings.HasSuffix(dir, ".dist-info") && len(dir) > len(".dist-info")
 }
 
-// coreMetadataParser parses Python Core Metadata files (*.dist-info/METADATA
-// and PKG-INFO) as a pure function of the supplied bytes.
 type coreMetadataParser struct{}
 
 type coreMetadataHeader struct {
@@ -55,6 +51,14 @@ func (p *coreMetadataParser) Parse(_ string, content []byte) (*core.Result, erro
 		declarations              []core.Declaration
 		locations                 = make(map[string]int)
 	)
+
+	legacyKeywords := true
+	for _, header := range headers {
+		if header.name == "metadata-version" {
+			legacyKeywords = strings.HasPrefix(unfoldSingleLine(header.lines), "1.")
+			break
+		}
+	}
 
 	for _, header := range headers {
 		switch header.name {
@@ -94,11 +98,17 @@ func (p *coreMetadataParser) Parse(_ string, content []byte) (*core.Result, erro
 			}
 		case "description":
 			if !hasDescriptionHeader {
+				// PEP 345 escapes Description continuations with seven spaces and a pipe.
+				for i, line := range header.lines {
+					if i > 0 && strings.HasPrefix(line, "       |") {
+						header.lines[i] = "        " + line[8:]
+					}
+				}
 				descriptionHeader = unfoldMultiline(header.lines)
 				hasDescriptionHeader = descriptionHeader != "UNKNOWN"
 			}
 		case "keywords":
-			kw := parseCoreMetadataKeywords(unfoldSingleLine(header.lines))
+			kw := parseCoreMetadataKeywords(unfoldSingleLine(header.lines), legacyKeywords)
 			if result.Metadata.Keywords == nil {
 				result.Metadata.Keywords = kw
 			} else {
@@ -146,7 +156,7 @@ func (p *coreMetadataParser) Parse(_ string, content []byte) (*core.Result, erro
 	result.Dependencies = deps
 	result.Declarations = declarations
 
-	if body != "" {
+	if trimmed := strings.TrimSpace(body); trimmed != "" && trimmed != "UNKNOWN" {
 		result.Metadata.Description = &body
 	} else if hasDescriptionHeader {
 		result.Metadata.Description = &descriptionHeader
@@ -155,9 +165,7 @@ func (p *coreMetadataParser) Parse(_ string, content []byte) (*core.Result, erro
 	return result, nil
 }
 
-// parseCoreMetadataMessage splits an RFC 822 style Core Metadata file into
-// headers (preserving raw continuation lines) and the optional message body
-// starting at a malformed header or following the first empty line.
+// Preserve header continuations and start the body at the first blank or malformed line.
 func parseCoreMetadataMessage(content []byte) ([]coreMetadataHeader, string) {
 	content = bytes.TrimPrefix(content, []byte{0xEF, 0xBB, 0xBF})
 	text := strings.ReplaceAll(string(content), "\r\n", "\n")
@@ -226,7 +234,6 @@ func isRFC822HeaderName(name string) bool {
 	return true
 }
 
-// unfoldSingleLine unfolds a folded RFC 822 header into a single trimmed line.
 func unfoldSingleLine(lines []string) string {
 	var parts []string
 	for _, line := range lines {
@@ -237,10 +244,7 @@ func unfoldSingleLine(lines []string) string {
 	return strings.Join(parts, " ")
 }
 
-// unfoldMultiline unfolds a multiline Core Metadata header such as legacy
-// Description or License, stripping the common continuation indentation
-// (up to distutils' 8 spaces) while keeping relative indentation and blank
-// lines intact.
+// Remove up to eight shared spaces while preserving relative indentation.
 func unfoldMultiline(lines []string) string {
 	if len(lines) == 0 {
 		return ""
@@ -297,12 +301,10 @@ func unfoldMultiline(lines []string) string {
 	return strings.Join(unfolded, "\n")
 }
 
-// parseCoreMetadataKeywords splits Core Metadata Keywords. Metadata 1.2+ uses
-// commas (preserving multi-word keywords), while older 1.0/1.1 files use
-// white space. Always returns a non-nil slice when the header is present.
-func parseCoreMetadataKeywords(value string) []string {
+// Legacy keyword lists can use whitespace instead of commas.
+func parseCoreMetadataKeywords(value string, legacy bool) []string {
 	keywords := []string{}
-	if strings.Contains(value, ",") {
+	if !legacy || strings.Contains(value, ",") {
 		for item := range strings.SplitSeq(value, ",") {
 			if trimmed := strings.TrimSpace(item); trimmed != "" {
 				keywords = append(keywords, trimmed)
@@ -313,8 +315,6 @@ func parseCoreMetadataKeywords(value string) []string {
 	return append(keywords, strings.Fields(value)...)
 }
 
-// parseCoreMetadataProjectURL splits a Project-URL header of the form
-// "Label, https://example.test". Entries without a comma or URL are skipped.
 func parseCoreMetadataProjectURL(value string) (core.Link, bool) {
 	label, rawURL, ok := strings.Cut(value, ",")
 	if !ok {
@@ -328,9 +328,7 @@ func parseCoreMetadataProjectURL(value string) (core.Link, bool) {
 	return core.Link{Label: label, URL: rawURL}, true
 }
 
-// coreMetadataDependencyScope derives the dependency scope from a PEP 508
-// environment marker when every branch requires an extra (extra == "...").
-// The marker itself is never evaluated or modified.
+// Infer a scope only when every branch requires an extra.
 func coreMetadataDependencyScope(marker string) core.Scope {
 	var exceeded bool
 	extras, ok := markerRequiredExtras(marker, 0, &exceeded)
@@ -385,7 +383,7 @@ func markerRequiredExtras(expr string, depth int, exceeded *bool) ([]string, boo
 		return extras, len(extras) > 0
 	}
 
-	if extra, ok := parseMarkerExtraEquality(expr); ok {
+	if extra, ok := parseMarkerExtraEquality(expr); ok && extra != "" {
 		return []string{extra}, true
 	}
 	return nil, false
@@ -432,8 +430,6 @@ func stripOuterParens(expr string, remaining int) (string, int) {
 	return expr, layers
 }
 
-// splitMarkerLogical splits a PEP 508 marker on a top-level "and" or "or"
-// operator outside quotes and parentheses.
 func splitMarkerLogical(expr, op string) []string {
 	var parts []string
 	depth := 0
@@ -479,7 +475,7 @@ func isMarkerSeparatorBefore(expr string, index int) bool {
 		return false
 	}
 	c := expr[index-1]
-	return c == ' ' || c == '\t' || c == ')'
+	return c == ' ' || c == '\t' || c == ')' || c == '\'' || c == '"'
 }
 
 func isMarkerSeparatorAfter(expr string, index int) bool {
@@ -487,7 +483,7 @@ func isMarkerSeparatorAfter(expr string, index int) bool {
 		return false
 	}
 	c := expr[index]
-	return c == ' ' || c == '\t' || c == '('
+	return c == ' ' || c == '\t' || c == '(' || c == '\'' || c == '"'
 }
 
 func parseMarkerExtraEquality(expr string) (string, bool) {

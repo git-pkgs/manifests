@@ -776,6 +776,9 @@ func TestIdentifyFiles(t *testing.T) {
 
 		// docker
 		{"Dockerfile", "docker", Manifest, true},
+		{"docker/Dockerfile.dev", "docker", Manifest, true},
+		{"Dockerfile.d/package-lock.json", "npm", Lockfile, true},
+		{"Dockerfile.d/other.txt", "", "", false},
 		{"docker-compose.yml", "docker", Manifest, true},
 
 		// github-actions
@@ -1799,6 +1802,15 @@ func TestOctaveDescriptionThroughParse(t *testing.T) {
 	}
 }
 
+func TestIdentifyAllIgnoresDockerfileDirectory(t *testing.T) {
+	t.Parallel()
+
+	got := IdentifyAll("Dockerfile.d/package-lock.json")
+	if len(got) != 1 || got[0].Ecosystem != "npm" || got[0].Kind != Lockfile {
+		t.Errorf("IdentifyAll(Dockerfile.d/package-lock.json) = %+v, want only npm lockfile", got)
+	}
+}
+
 func TestIdentifyAllDescriptionIsOnlyCRAN(t *testing.T) {
 	t.Parallel()
 
@@ -1954,5 +1966,21 @@ func TestMillBuildFileThroughParse(t *testing.T) {
 		if dep.PURL != "pkg:maven/org.typelevel/cats-core" || dep.Version != "2.12.0" || dep.Scope != Runtime {
 			t.Errorf("%s: got PURL %q version %q scope %q", filename, dep.PURL, dep.Version, dep.Scope)
 		}
+	}
+}
+
+func TestIdentifyNestedRequirementsDirTxt(t *testing.T) {
+	for _, name := range []string{
+		"requirements/base.txt",
+		"services/api/requirements/base.txt",
+		"services/api/requirements/base.in",
+	} {
+		eco, kind, ok := Identify(name)
+		if !ok || eco != "pypi" || kind != Manifest {
+			t.Errorf("Identify(%q) = %q, %q, %v, want pypi manifest", name, eco, kind, ok)
+		}
+	}
+	if _, _, ok := Identify("services/api/docs/base.txt"); ok {
+		t.Error("a .txt file outside a requirements directory should not be identified")
 	}
 }

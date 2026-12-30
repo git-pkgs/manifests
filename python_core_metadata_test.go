@@ -458,3 +458,38 @@ func TestCoreMetadataUnmarkedBody(t *testing.T) {
 		t.Error("parsed a dependency from the description")
 	}
 }
+
+func TestCoreMetadataDescriptionFallback(t *testing.T) {
+	for _, body := range []string{"UNKNOWN\n\n\n", " \n\n"} {
+		result, err := Parse("PKG-INFO", []byte("Description: first\n       |second\n       |\n       |    code\n\n"+body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertMetadata(t, result.Metadata, Metadata{Description: stringPointer("first\nsecond\n\n    code")})
+	}
+}
+
+func TestCoreMetadataModernKeyword(t *testing.T) {
+	result, err := Parse("PKG-INFO", []byte("Metadata-Version: 2.4\nKeywords: exchange rate\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertMetadata(t, result.Metadata, Metadata{Keywords: []string{"exchange rate"}})
+}
+
+func TestCoreMetadataDefaultInstallMarkers(t *testing.T) {
+	for _, marker := range []string{
+		`extra == ""`,
+		`extra == "" or extra == "test"`,
+		`python_version >= "3"or sys_platform == "win32" and extra == "dev"`,
+		`extra == 'test'or'3' == python_version`,
+	} {
+		result, err := Parse("PKG-INFO", []byte("Requires-Dist: dep; "+marker+"\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(result.Dependencies) != 1 || result.Dependencies[0].Scope != Runtime {
+			t.Errorf("expected runtime for %s", marker)
+		}
+	}
+}

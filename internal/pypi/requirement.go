@@ -13,6 +13,7 @@ type pep508Requirement struct {
 	Extras  []string
 	Version string
 	Marker  string
+	URL     string
 	Text    string
 }
 
@@ -55,6 +56,7 @@ func parsePEP508Requirement(text string) (pep508Requirement, bool) {
 		if urlEnd < 0 {
 			urlEnd = len(rest)
 		}
+		requirement.URL = rest[:urlEnd]
 		rest = trimPEP508Space(rest[urlEnd:])
 		if rest != "" && rest[0] != ';' {
 			return requirement, false

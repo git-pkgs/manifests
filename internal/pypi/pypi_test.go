@@ -587,10 +587,10 @@ func TestParsePEP508Requirement(t *testing.T) {
 		{"pywin32 ; sys_platform == 'win32'", pep508Requirement{Name: "pywin32", Marker: "sys_platform == 'win32'"}, true},
 		{
 			"pip @ https://example.test/pip.whl#sha256=ab ; python_version >= '3.8'",
-			pep508Requirement{Name: "pip", Marker: "python_version >= '3.8'"},
+			pep508Requirement{Name: "pip", URL: "https://example.test/pip.whl#sha256=ab", Marker: "python_version >= '3.8'"},
 			true,
 		},
-		{"pip @ https://example.test/a;b.whl", pep508Requirement{Name: "pip"}, true},
+		{"pip @ https://example.test/a;b.whl", pep508Requirement{Name: "pip", URL: "https://example.test/a;b.whl"}, true},
 		{"git+https://github.com/pygame/pygame@2.1.2", pep508Requirement{Name: "git"}, false},
 		{"./local/path", pep508Requirement{}, false},
 		{"requests[socks", pep508Requirement{Name: "requests"}, false},

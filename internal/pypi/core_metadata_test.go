@@ -42,7 +42,7 @@ func TestParseCoreMetadataKeywords(t *testing.T) {
 		{"single", []string{"single"}},
 	}
 	for _, tc := range tests {
-		got := parseCoreMetadataKeywords(tc.input)
+		got := parseCoreMetadataKeywords(tc.input, true)
 		if !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("parseCoreMetadataKeywords(%q) = %#v, want %#v", tc.input, got, tc.want)
 		}
