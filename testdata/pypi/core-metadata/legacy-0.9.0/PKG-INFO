@@ -1,0 +1,14 @@
+Metadata-Version: 1.2
+Name: legacy-pkg
+Version: 0.9.0
+Summary: Legacy sdist package
+Home-page: https://legacy.example.test
+License: BSD-3-Clause
+Description: First line of legacy description.
+        Second line with Unicode: café.
+            indented_code()
+        Final line.
+Keywords: legacy sdist parser
+Requires-Python: >=3.8
+Requires-Dist: six>=1.16
+Requires-Dist: pytest>=7; extra == 'test'
