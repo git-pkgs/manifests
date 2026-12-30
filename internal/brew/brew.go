@@ -3,7 +3,9 @@ package brew
 import (
 	"encoding/json"
 	"github.com/git-pkgs/manifests/internal/core"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -70,12 +72,24 @@ type brewfileLock struct {
 }
 
 type brewLockEntry struct {
-	Version string `json:"version"`
-	Bottle  struct {
-		Files map[string]struct {
-			SHA256 string `json:"sha256"`
-		} `json:"files"`
-	} `json:"bottle"`
+	Version string     `json:"version"`
+	Bottle  brewBottle `json:"bottle"`
+}
+
+// brewBottle lists the prebuilt archives of a formula by platform tag.
+type brewBottle struct {
+	Files map[string]struct {
+		SHA256 string `json:"sha256"`
+	} `json:"files"`
+}
+
+// UnmarshalJSON accepts the false that stands for a formula without a bottle.
+func (b *brewBottle) UnmarshalJSON(data []byte) error {
+	if string(data) == "false" {
+		return nil
+	}
+	type bottle brewBottle
+	return json.Unmarshal(data, (*bottle)(b))
 }
 
 func (p *brewfileLockParser) Parse(filename string, content []byte) (*core.Result, error) {
@@ -87,21 +101,23 @@ func (p *brewfileLockParser) Parse(filename string, content []byte) (*core.Resul
 	var deps []core.Dependency
 
 	for name, entry := range lock.Entries.Brew {
-		integrity := ""
-		// Get first available SHA256 from bottle files
-		for _, file := range entry.Bottle.Files {
-			if file.SHA256 != "" {
-				integrity = "sha256-" + file.SHA256
-				break
-			}
+		dep := core.Dependency{
+			Name:    name,
+			Version: entry.Version,
+			Scope:   core.Runtime,
+			Direct:  true,
 		}
-		deps = append(deps, core.Dependency{
-			Name:      name,
-			Version:   entry.Version,
-			Scope:     core.Runtime,
-			Integrity: integrity,
-			Direct:    true,
-		})
+		for _, platform := range slices.Sorted(maps.Keys(entry.Bottle.Files)) {
+			digest := entry.Bottle.Files[platform].SHA256
+			if digest == "" {
+				continue
+			}
+			if dep.Integrity == "" {
+				dep.Integrity = "sha256-" + digest
+			}
+			dep.Artifacts = append(dep.Artifacts, core.ArtifactIntegrity{Artifact: platform, Algorithm: "sha256", Digest: digest})
+		}
+		deps = append(deps, dep)
 	}
 
 	for name, entry := range lock.Entries.Cask {

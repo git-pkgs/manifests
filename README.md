@@ -594,7 +594,9 @@ example, can record both a package's `flix.toml` manifest and its `.fpkg`
 archive with the same algorithm. Each record keeps its file's role, so a
 manifest digest is never mistaken for an archive digest. For `uv.lock` the
 records are named after the files, so the digest of a downloaded wheel can be
-looked up by its file name:
+looked up by its file name. For `Brewfile.lock.json` they are named after the
+platforms of the bottles, such as `arm64_sonoma`, and `Integrity` is the digest
+of the first one in alphabetical order:
 
 ```go
 type ArtifactIntegrity struct {
