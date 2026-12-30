@@ -103,7 +103,7 @@ func (p parser) parseDependency(entry dependency) core.Dependency {
 	}
 	dep := core.Dependency{
 		Name: repo, Version: entry.Version, Ecosystem: "git",
-		Source: core.Source{Kind: core.SourceGit, Value: remote, Ref: entry.Version, Rel: git.Subdir},
+		Source: core.Source{Kind: core.SourceGit, Value: remote, Ref: entry.Version, Rel: subdir},
 	}
 	if subdir != "" {
 		dep.Name += "/" + subdir

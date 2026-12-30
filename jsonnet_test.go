@@ -74,7 +74,7 @@ func TestJsonnetMixedEntries(t *testing.T) {
 		{"source":{"git":{"remote":"https://example.org/team/lib.git","subdir":"../outside"}}},
 		{"source":{"local":{"directory":"./local"}}},
 		null, 42, {"source":{"git":{"remote":"file:///tmp/project"}}},
-		{"source":{"git":{"remote":"https://example.org/team/lib.git","subdir":"sub"}},"version":"0123456789abcdef0123456789abcdef01234567"}
+		{"source":{"git":{"remote":"https://example.org/team/lib.git","subdir":"/sub/"}},"version":"0123456789abcdef0123456789abcdef01234567"}
 	]}`
 	r, err := Parse("jsonnetfile.json", []byte(input))
 	if err != nil {
@@ -89,7 +89,8 @@ func TestJsonnetMixedEntries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(lock.Dependencies) != 1 || lock.Dependencies[0].Name != "example.org/team/lib/sub" {
+	if len(lock.Dependencies) != 1 || lock.Dependencies[0].Name != "example.org/team/lib/sub" ||
+		lock.Dependencies[0].Source.Rel != "sub" {
 		t.Fatalf("got %+v", lock.Dependencies)
 	}
 }
