@@ -2,6 +2,7 @@ package brew
 
 import (
 	"os"
+	"reflect"
 	"testing"
 
 	"github.com/git-pkgs/manifests/internal/core"
@@ -88,6 +89,58 @@ func TestBrewfileLock(t *testing.T) {
 		}
 		if dep.Version != wantVer {
 			t.Errorf("%s version = %q, want %q", name, dep.Version, wantVer)
+		}
+	}
+}
+
+func TestBrewfileLockBottles(t *testing.T) {
+	const content = `{"entries": {"brew": {
+		"several": {"version": "1.0", "bottle": {"files": {
+			"sonoma": {"sha256": "cc"},
+			"arm64_sonoma": {"sha256": "aa"},
+			"monterey": {"sha256": ""},
+			"big_sur": {"sha256": "bb"},
+			"x86_64_linux": {"sha256": "dd"}
+		}}},
+		"all": {"version": "2.0", "bottle": {"files": {"all": {"sha256": "ee"}}}},
+		"none": {"version": "3.0", "bottle": false},
+		"missing": {"version": "4.0"}
+	}}}`
+	sha256 := func(platform, digest string) core.ArtifactIntegrity {
+		return core.ArtifactIntegrity{Artifact: platform, Algorithm: "sha256", Digest: digest}
+	}
+	want := map[string]core.Dependency{
+		"several": {Name: "several", Version: "1.0", Scope: core.Runtime, Direct: true, Integrity: "sha256-aa", Artifacts: []core.ArtifactIntegrity{
+			sha256("arm64_sonoma", "aa"), sha256("big_sur", "bb"), sha256("sonoma", "cc"), sha256("x86_64_linux", "dd"),
+		}},
+		"all": {Name: "all", Version: "2.0", Scope: core.Runtime, Direct: true, Integrity: "sha256-ee", Artifacts: []core.ArtifactIntegrity{
+			sha256("all", "ee"),
+		}},
+		"none":    {Name: "none", Version: "3.0", Scope: core.Runtime, Direct: true},
+		"missing": {Name: "missing", Version: "4.0", Scope: core.Runtime, Direct: true},
+	}
+
+	// The bottles are read into a map, so one run could be right by chance.
+	for range 20 {
+		res, err := (&brewfileLockParser{}).Parse("Brewfile.lock.json", []byte(content))
+		if err != nil {
+			t.Fatalf("Parse failed: %v", err)
+		}
+		got := make(map[string]core.Dependency)
+		for _, d := range res.Dependencies {
+			got[d.Name] = d
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("got %+v\nwant %+v", got, want)
+		}
+	}
+}
+
+func TestBrewfileLockRejectsOtherBottleValues(t *testing.T) {
+	for _, bottle := range []string{`true`, `"false"`, `[]`, `{"files": false}`} {
+		content := `{"entries": {"brew": {"p": {"version": "1.0", "bottle": ` + bottle + `}}}}`
+		if _, err := (&brewfileLockParser{}).Parse("Brewfile.lock.json", []byte(content)); err == nil {
+			t.Errorf("bottle %s: no error", bottle)
 		}
 	}
 }
