@@ -400,11 +400,13 @@ when it starts with a digit. It does not read version files, fetch
 dependencies or assign PURLs.
 
 **Meson:** `meson.build` reports the literal project name, version, and license
-(string or list), plus direct, single-name `dependency()` lookups. Only an
+(string or list), plus direct `dependency()` lookups using the first positional name when
+alternative names are supplied. Literal dependency version constraints (strings or
+lists of strings) are preserved; other expressions are left unknown. Only an
 explicit `native: true` lookup has build scope; other lookups have runtime
 scope. A lookup may target pkg-config or CMake, so it has no PURL. Calls
 in conditional branches describe declarations, not the resolved build.
-The parser skips computed names, alternative-name lookups and unsupported
+The parser skips lookups with computed first names and unsupported
 escapes. It does not run Meson, expand variables, evaluate conditions or
 follow imports, subdirectories or subprojects.
 
