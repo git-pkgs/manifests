@@ -104,7 +104,7 @@ func versionConstraint(value []token) string {
 	var versions []string
 	for _, item := range split(value[1 : len(value)-1]) {
 		s := literal(item)
-		if s == "" && (len(item) != 1 || (item[0].text != "''" && item[0].text != "''''''")) {
+		if s == "" {
 			return ""
 		}
 		versions = append(versions, s)

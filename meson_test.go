@@ -90,7 +90,7 @@ func TestMesonContinuedLines(t *testing.T) {
 	}
 }
 
-func TestMesonReviewLocations(t *testing.T) {
+func TestMesonLocations(t *testing.T) {
 	const body = `dependency('a/b')
 dependency('a%2Fb', native: true)
 dependency('a/b', version: '>=1')
@@ -116,7 +116,7 @@ dependency('a/b', version: '>=1')
 	}
 }
 
-func TestMesonReviewVersions(t *testing.T) {
+func TestMesonVersions(t *testing.T) {
 	const src = `dependency('glib-2.0', version: '>=2.50')
 dependency('sdl2', 'SDL2', version: ['>=2', '<3'], native: true)
 dependency('mixed', version: ['>=2', get_option('v')])
@@ -134,7 +134,7 @@ dependency(dynamic_name, 'static-alternative', version: '>=1')
 dependency('first', dynamic_alternative, version: '>=1')
 `
 	wantNames := []string{"glib-2.0", "sdl2", "mixed", "dynamic", "concat", "empty", "list-trailing", "list-number", "list-nested", "list-formatted", "list-suffix", "list-empty-member", "list-malformed", "first"}
-	wantVersions := []string{">=2.50", ">=2, <3", "", "", "", "", ">=2, <3", "", "", "", "", ">=2, ", "", ">=1"}
+	wantVersions := []string{">=2.50", ">=2, <3", "", "", "", "", ">=2, <3", "", "", "", "", "", "", ">=1"}
 	r, err := Parse("meson.build", []byte(src))
 	if err != nil {
 		t.Fatal(err)
