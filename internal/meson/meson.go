@@ -2,6 +2,7 @@
 package meson
 
 import (
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -16,6 +17,7 @@ type parser struct{}
 
 func (parser) Parse(_ string, content []byte) (*core.Result, error) {
 	result := &core.Result{}
+	locations := make(map[string]int)
 	ts := tokenize(string(content))
 	for i, t := range ts {
 		if (t.text != "dependency" && t.text != "project") || (i > 0 && ts[i-1].text == ".") {
@@ -46,26 +48,25 @@ func (parser) Parse(_ string, content []byte) (*core.Result, error) {
 			continue
 		}
 		scope := core.Runtime
+		var version string
 		for _, arg := range args[1:] {
 			key, value := keyword(arg)
-			if key == "" {
-				// Multiple positional names are alternatives, not separate requirements.
-				name = ""
-				break
+			// Additional positional names are alternative lookup names; report only the first.
+			switch key {
+			case "native":
+				if len(value) == 1 && value[0].text == "true" {
+					scope = core.Build
+				}
+			case "version":
+				version = versionConstraint(value)
 			}
-			if key == "native" && len(value) == 1 && value[0].text == "true" {
-				scope = core.Build
-			}
-		}
-		if name == "" {
-			continue
 		}
 		result.Dependencies = append(result.Dependencies, core.Dependency{
-			Name: name, Scope: scope, Direct: true, DirectKnown: true, NoPURL: true,
+			Name: name, Version: version, Scope: scope, Direct: true, DirectKnown: true, NoPURL: true,
 		})
 		result.Declarations = append(result.Declarations, core.Declaration{
-			Name: name, Scope: scope, Direct: true, NoPURL: true,
-			Location: "dependency/" + strconv.Itoa(len(result.Declarations)),
+			Name: name, Version: version, Scope: scope, Direct: true, NoPURL: true,
+			Location: core.NextLocation(locations, "dependency/"+url.PathEscape(name)),
 		})
 	}
 	return result, nil
@@ -92,6 +93,23 @@ func licenses(value []token) []string {
 		}
 	}
 	return out
+}
+
+// versionConstraint reports only fully literal strings or arrays of strings.
+// Unlike licenses, a mixed array must not reduce to a partial constraint.
+func versionConstraint(value []token) string {
+	if len(value) < 2 || value[0].text != "[" || value[0].span != len(value)-1 {
+		return literal(value)
+	}
+	var versions []string
+	for _, item := range split(value[1 : len(value)-1]) {
+		s := literal(item)
+		if s == "" && (len(item) != 1 || (item[0].text != "''" && item[0].text != "''''''")) {
+			return ""
+		}
+		versions = append(versions, s)
+	}
+	return strings.Join(versions, ", ")
 }
 
 // A literal must occupy the whole argument. In particular, f-strings,
