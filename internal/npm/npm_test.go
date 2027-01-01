@@ -1275,6 +1275,56 @@ func TestNpmLsJSON(t *testing.T) {
 	}
 }
 
+func TestNpmLsNestedVersions(t *testing.T) {
+	// ms is hoisted at 2.1.3 and nested under debug at 2.0.0.
+	content := []byte(`{"name":"app","dependencies":{
+  "ms":{"version":"2.1.3"},
+  "debug":{"version":"2.6.9","dependencies":{"ms":{"version":"2.0.0"}}}
+}}`)
+	want := []string{"debug@2.6.9", "ms@2.0.0", "ms@2.1.3"}
+	// Go randomizes map order on every range, so repeated runs catch an unsorted walk.
+	for range 100 {
+		res, err := (&npmLsParser{}).Parse("npm-ls.json", content)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := npmLsVersions(res.Dependencies); !slices.Equal(got, want) {
+			t.Fatalf("dependencies = %q, want %q", got, want)
+		}
+	}
+}
+
+func TestNpmLsRepeatedVersions(t *testing.T) {
+	// b@1.0.0 appears twice and only its second copy lists c, and a@1.0.0 is dev in one place only.
+	content := []byte(`{"name":"app","dependencies":{
+  "a":{"version":"1.0.0","dependencies":{"b":{"version":"1.0.0"}}},
+  "x":{"version":"1.0.0","dependencies":{
+    "a":{"version":"1.0.0","dev":true},
+    "b":{"version":"1.0.0","dependencies":{"c":{"version":"3.0.0"}}}
+  }}
+}}`)
+	res, err := (&npmLsParser{}).Parse("npm-ls.json", content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"a@1.0.0", "b@1.0.0", "x@1.0.0", "c@3.0.0"}
+	if got := npmLsVersions(res.Dependencies); !slices.Equal(got, want) {
+		t.Errorf("dependencies = %q, want %q", got, want)
+	}
+	// The first copy in sorted order wins, so a stays runtime on every run.
+	if res.Dependencies[0].Scope != core.Runtime {
+		t.Errorf("a scope = %q, want runtime", res.Dependencies[0].Scope)
+	}
+}
+
+func npmLsVersions(deps []core.Dependency) []string {
+	out := make([]string, 0, len(deps))
+	for _, dep := range deps {
+		out = append(out, dep.Name+"@"+dep.Version)
+	}
+	return out
+}
+
 func TestYarnV4Lock(t *testing.T) {
 	content, err := os.ReadFile("../../testdata/npm/yarn-v4-lockfile/yarn.lock")
 	if err != nil {
