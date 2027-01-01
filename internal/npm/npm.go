@@ -426,8 +426,11 @@ func countPackageLockV1(deps map[string]packageLockDep) int {
 	return count
 }
 
+// appendPackageLockV1 goes by name, because a version installed twice can have
+// another hash or source in each place, and callers may keep the first.
 func appendPackageLockV1(result []core.Dependency, deps map[string]packageLockDep) []core.Dependency {
-	for installName, dep := range deps {
+	for _, installName := range slices.Sorted(maps.Keys(deps)) {
+		dep := deps[installName]
 		// A v1 alias keeps the real package in its version: "npm:lodash@4.17.21".
 		name, version := parseNpmAlias(installName, dep.Version)
 		scope := core.Runtime

@@ -3,6 +3,7 @@ package npm
 import (
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -1401,6 +1402,35 @@ func TestPackageLockAliasCompactJSON(t *testing.T) {
 	}}
 	if !reflect.DeepEqual(res.Dependencies, want) {
 		t.Errorf("dependencies = %+v", res.Dependencies)
+	}
+}
+
+// ms 2.0.0 is installed three times, with another hash each time. A caller that
+// keeps the first one must get the same one in every run.
+func TestPackageLockV1Order(t *testing.T) {
+	content := []byte(`{"name":"app","lockfileVersion":1,"dependencies":{
+		"send":{"version":"0.18.0","dependencies":{"ms":{"version":"2.0.0","integrity":"sha1-c"},"depd":{"version":"2.0.0"}}},
+		"ms":{"version":"2.1.3"},
+		"finalhandler":{"version":"1.2.0","dependencies":{"ms":{"version":"2.0.0"}}},
+		"debug":{"version":"2.6.9","dependencies":{"ms":{"version":"2.0.0","integrity":"sha1-a"}}},
+		"accepts":{"version":"1.3.8"}
+	}}`)
+	want := []string{
+		"accepts 1.3.8 ", "debug 2.6.9 ", "ms 2.0.0 sha1-a", "finalhandler 1.2.0 ", "ms 2.0.0 ",
+		"ms 2.1.3 ", "send 0.18.0 ", "depd 2.0.0 ", "ms 2.0.0 sha1-c",
+	}
+	for range 10 {
+		result, err := (&npmPackageLockParser{}).Parse("package-lock.json", content)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, dep := range result.Dependencies {
+			got = append(got, dep.Name+" "+dep.Version+" "+dep.Integrity)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("got  %q\nwant %q", got, want)
+		}
 	}
 }
 
