@@ -364,6 +364,9 @@ func (p *metaJSONParser) Parse(filename string, content []byte) (*core.Result, e
 		}
 
 		for _, relation := range keysInOrder(requirements, "requires", "recommends", "suggests") {
+			if relation == "conflicts" { // versions that don't work with this distribution
+				continue
+			}
 			mods := requirements[relation]
 			for _, name := range slices.Sorted(maps.Keys(mods)) {
 				version := mods[name]

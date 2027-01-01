@@ -44,11 +44,15 @@ requires: {A: '1'}
 			"runtime":   {"requires": {"A": "1"}}}}`,
 			[]expectedDep{{"A", "1", core.Runtime}, {"B", "2", core.Build}, {"C", "3", core.Build}, {"D", "4", core.Test}, {"E", "5", core.Development}, {"Z", "6", core.Runtime}}},
 		{"META.json relations", &metaJSONParser{}, `{"prereqs": {"runtime": {
-			"conflicts":  {"Z": "4", "C": "4", "B": "4", "A": "4"},
+			"x_other":    {"Z": "4", "C": "4", "B": "4", "A": "4"},
 			"suggests":   {"C": "3", "B": "3", "A": "3"},
 			"recommends": {"B": "2", "A": "2"},
 			"requires":   {"A": "1"}}}}`,
 			[]expectedDep{{"A", "1", core.Runtime}, {"B", "2", core.Runtime}, {"C", "3", core.Runtime}, {"Z", "4", core.Runtime}}},
+		{"META.json conflicts", &metaJSONParser{}, `{"prereqs": {
+			"runtime": {"conflicts": {"A": "< 2", "B": "< 2"}},
+			"test":    {"requires": {"A": "2"}}}}`,
+			[]expectedDep{{"A", "2", core.Test}}},
 		{"META.json names", &metaJSONParser{}, `{"prereqs": {"test": {"requires": {"C": "1", "A": "1", "D": "1", "B": "1"}}}}`,
 			[]expectedDep{{"A", "1", core.Test}, {"B", "1", core.Test}, {"C", "1", core.Test}, {"D", "1", core.Test}}},
 		{"META.yml names", &metaYMLParser{}, `test_requires: {C: '1', A: '1', D: '1', B: '1'}`,
