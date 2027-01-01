@@ -240,9 +240,10 @@ func joinSubdir(first, second string) string {
 }
 
 // providerEntry reads a required_providers entry in its object form or the legacy version
-// string form. A missing source implies hashicorp/<local name>, as Terraform does.
+// string form. A missing source implies hashicorp/<local name>, or the built-in provider for
+// the local name terraform, as Terraform does.
 func providerEntry(localName string, value hclValue, defaultHost string) (configEntry, bool) {
-	if !isProviderPart(localName) {
+	if !isProviderName(localName) {
 		return configEntry{}, false
 	}
 	source, version := "", ""
@@ -259,6 +260,9 @@ func providerEntry(localName string, value hclValue, defaultHost string) (config
 		return configEntry{}, false
 	}
 	if source == "" {
+		if localName == "terraform" {
+			return configEntry{}, false
+		}
 		source = "hashicorp/" + localName
 	}
 	host, name, ok := providerSource(source)
@@ -271,21 +275,31 @@ func providerEntry(localName string, value hclValue, defaultHost string) (config
 	return registryEntry(name, version, host), true
 }
 
-// providerSource reads [hostname/]namespace/type, folding case as Terraform does and
-// skipping built-in and legacy providers.
+// providerSource reads [[hostname/]namespace/]type, folding case as Terraform does, giving a
+// bare type the hashicorp namespace and skipping built-in and legacy providers.
 func providerSource(source string) (host, name string, ok bool) {
 	parts := strings.Split(strings.ToLower(source), "/")
+	if len(parts) == 1 {
+		parts = []string{"hashicorp", parts[0]}
+	}
 	if len(parts) == 3 {
 		if !isProviderHost(parts[0]) {
 			return "", "", false
 		}
 		host, parts = parts[0], parts[1:]
 	}
-	if len(parts) != 2 || !isProviderPart(parts[0]) || !isProviderPart(parts[1]) || parts[0] == "-" {
+	if len(parts) != 2 || !isProviderName(parts[0]) || !isProviderName(parts[1]) {
 		return "", "", false
 	}
 	if host == "terraform.io" && parts[0] == "builtin" {
 		return "", "", false
 	}
 	return host, parts[0] + "/" + parts[1], true
+}
+
+// isProviderName applies Terraform's provider name rules: letters, digits and dashes, with
+// no leading, trailing or doubled dash.
+func isProviderName(part string) bool {
+	return isProviderPart(part) && !strings.HasPrefix(part, "-") && !strings.HasSuffix(part, "-") &&
+		!strings.Contains(part, "--")
 }

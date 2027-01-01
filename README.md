@@ -445,11 +445,14 @@ skips rather than errors. Two kinds of entry are declarations and direct
 
 - Each `terraform { required_providers { ... } }` entry, located as
   `terraform/required_providers/<local name>`. The object form gives `source`
-  and `version`, the legacy string form gives only a version, and a missing
-  `source` implies `hashicorp/<local name>`, as Terraform does. The source is
-  case-folded, and an entry whose source is not a literal string, a built-in
-  provider such as `terraform.io/builtin/terraform` and a local name that is
-  not lowercase letters, digits and dashes are skipped.
+  and `version`, and the legacy string form gives only a version. As in
+  Terraform, a missing `source` implies `hashicorp/<local name>`, except that
+  the local name `terraform` implies the built-in provider, and a source
+  naming only a type, such as `aws`, gets the `hashicorp` namespace. The
+  source is case-folded. An entry whose source is not a literal string, a
+  built-in provider such as `terraform.io/builtin/terraform` and a local name,
+  namespace or type that is not lowercase letters, digits and single dashes
+  without a leading or trailing dash are skipped.
 - Each top-level `module "<name>"` block with a literal `source`, located as
   `module/<name>`. The source is classified in Terraform's order. A `./` or
   `../` path is a `path` `Source`. A registry address

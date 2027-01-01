@@ -237,6 +237,13 @@ func skipHCLInterpolation(src string, depth int) (int, error) {
 				return 0, errors.New("unterminated comment")
 			}
 			i += end + 3
+		case strings.HasPrefix(src[i:], "<<"):
+			// A heredoc body is skipped by lines, so its quotes and braces are not read.
+			n, err := skipHCLHeredoc(src[i:])
+			if err != nil {
+				return 0, err
+			}
+			i += n - 1
 		}
 	}
 	return 0, errors.New("unterminated template sequence")

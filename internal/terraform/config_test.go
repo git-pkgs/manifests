@@ -74,10 +74,18 @@ func TestProviderSource(t *testing.T) {
 		"tf.example.com:8443/acme/internal":   {"tf.example.com:8443", "acme/internal"},
 		"terraform.io/builtin/terraform":      {},
 		"-/aws":                               {},
-		"aws":                                 {},
+		"aws":                                 {"", "hashicorp/aws"},
 		"a/b/c/d":                             {},
 		"user@tf.example.com/acme/internal":   {},
 		"hashicorp/aws_x":                     {},
+		"hashicorp/google-beta":               {"", "hashicorp/google-beta"},
+		"xn--bcher-kva.example/acme/x":        {"xn--bcher-kva.example", "acme/x"},
+		"hashicorp/aws-":                      {},
+		"hashicorp/-aws":                      {},
+		"-hashicorp/aws":                      {},
+		"hashicorp/goo--gle":                  {},
+		"example.com/hashicorp/badtype-":      {},
+		"":                                    {},
 	} {
 		host, name, ok := providerSource(source)
 		if ok != (want[1] != "") || host != want[0] || name != want[1] {
@@ -149,6 +157,69 @@ terraform {
 		if err != nil || res.Dependencies != nil || res.Declarations != nil {
 			t.Errorf("Parse(%q) = %+v, %v", content, res, err)
 		}
+	}
+}
+
+func TestProviderEntryRules(t *testing.T) {
+	res, err := (&configParser{}).Parse("main.tf", []byte(`
+terraform {
+  required_providers {
+    aws- = "1.0"
+    -aws = "1.0"
+    goo--gle = "1.0"
+    google-beta = "~> 6.0"
+    terraform = {}
+    bare = { source = "aws", version = ">= 5.0" }
+    legacy_tf = { source = "hashicorp/terraform" }
+  }
+}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, d := range res.Declarations {
+		got = append(got, d.Location+" "+d.Name+"@"+d.Version)
+	}
+	// terraform without a source is the built-in provider, while an explicit hashicorp/terraform is kept.
+	want := []string{
+		"terraform/required_providers/google-beta hashicorp/google-beta@~> 6.0",
+		"terraform/required_providers/bare hashicorp/aws@>= 5.0",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("declarations = %q, want %q", got, want)
+	}
+
+	res, err = (&configParser{}).Parse("main.tf", []byte(`
+terraform {
+  required_providers {
+    terraform = "~> 1.0"
+    tf = { source = "hashicorp/terraform" }
+  }
+}
+`))
+	if err != nil || len(res.Declarations) != 1 || res.Declarations[0].Location != "terraform/required_providers/tf" {
+		t.Errorf("declarations = %+v, %v", res.Declarations, err)
+	}
+}
+
+func TestConfigParseHeredocInInterpolation(t *testing.T) {
+	res, err := (&configParser{}).Parse("main.tf", []byte(`locals {
+  x = "${<<EOT
+one " quote and a } brace
+EOT
+}"
+}
+module "ok" { source = "corp/net/aws" }
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Dependencies) != 1 || res.Dependencies[0].Name != "corp/net/aws" {
+		t.Errorf("dependencies = %+v", res.Dependencies)
+	}
+	if _, err := parseHCL([]byte("x = \"${<<EOT\nno end\n}\"\n"), true); err == nil {
+		t.Error("expected an error for an unterminated heredoc inside a template")
 	}
 }
 
