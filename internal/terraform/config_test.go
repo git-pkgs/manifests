@@ -88,6 +88,10 @@ func TestProviderSource(t *testing.T) {
 
 func TestConfigParseSkipsAndDeduplicates(t *testing.T) {
 	res, err := (&configParser{}).Parse("main.tf", []byte(`
+module "explicit" {
+  source  = "registry.terraform.io/corp/net/aws"
+  version = "3.0.0"
+}
 module "a" {
   source  = "corp/net/aws"
   version = "1.0.0"
@@ -95,10 +99,6 @@ module "a" {
 module "b" {
   source  = "corp/net/aws"
   version = "2.0.0"
-}
-module "explicit" {
-  source  = "registry.terraform.io/corp/net/aws"
-  version = "3.0.0"
 }
 module "c" { source = "${var.s}" }
 module "d" {}
@@ -129,13 +129,19 @@ terraform {
 	for _, d := range res.Declarations {
 		got = append(got, d.Location+" "+d.Name+"@"+d.Version)
 	}
-	want := []string{"module/a corp/net/aws@1.0.0", "module/b corp/net/aws@2.0.0", "module/explicit corp/net/aws@3.0.0",
+	want := []string{"module/explicit corp/net/aws@3.0.0", "module/a corp/net/aws@1.0.0", "module/b corp/net/aws@2.0.0",
 		"terraform/required_providers/dup hashicorp/dup@1.0", "terraform/required_providers/dup/2 hashicorp/dup@2.0"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("declarations = %q, want %q", got, want)
 	}
-	if len(res.Dependencies) != 2 || res.Dependencies[0].Version != "1.0.0" || res.Dependencies[1].Version != "1.0" {
+	// The explicit default registry comes first, so it builds the dependency.
+	if len(res.Dependencies) != 2 || res.Dependencies[0].Version != "3.0.0" || res.Dependencies[1].Version != "1.0" {
 		t.Errorf("dependencies = %+v", res.Dependencies)
+	}
+	for _, dep := range res.Dependencies {
+		if dep.RegistryURL != "" || dep.PURL != "pkg:terraform/"+dep.Name {
+			t.Errorf("dependency %s has RegistryURL %q and PURL %q, want the default registry", dep.Name, dep.RegistryURL, dep.PURL)
+		}
 	}
 
 	for _, content := range []string{"", "# only comments\n", "variable \"x\" {}\n"} {

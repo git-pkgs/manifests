@@ -76,11 +76,7 @@ func (p *configParser) Parse(filename string, content []byte) (*core.Result, err
 	for _, entry := range entries {
 		d := entry.declaration
 		declarations = append(declarations, d)
-		registry := entry.registryURL
-		if registry == "https://"+terraformRegistryHost {
-			registry = ""
-		}
-		key := d.Name + "\x00" + registry + "\x00" + d.Source.Value
+		key := d.Name + "\x00" + entry.registryURL + "\x00" + d.Source.Value
 		if seen[key] {
 			continue
 		}
@@ -102,11 +98,11 @@ func (p *configParser) Parse(filename string, content []byte) (*core.Result, err
 	return &core.Result{Dependencies: deps, Declarations: declarations}, nil
 }
 
-// registryEntry names a registry package, giving a PURL with repository_url for a host
-// other than registry.terraform.io.
+// registryEntry names a registry package. Only a host other than registry.terraform.io,
+// written or implied, sets RegistryURL and the PURL's repository_url.
 func registryEntry(name, version, host string) configEntry {
 	entry := configEntry{declaration: core.Declaration{Name: name, Version: version, Scope: core.Runtime, Direct: true}}
-	if host != "" {
+	if host != "" && host != terraformRegistryHost {
 		entry.registryURL = "https://" + host
 	}
 	entry.declaration.PURL = purl.BuildPURLString("terraform", name, "", entry.registryURL)
@@ -152,9 +148,9 @@ func isLocalModuleSource(source string) bool {
 // moduleRegistryAddress reads [hostname/]namespace/name/system[//subdir], returning an empty
 // host for the default registry.
 func moduleRegistryAddress(source string) (host, name string, ok bool) {
-	pkg, _, query := splitModuleSubdir(source)
+	pkg, _, _ := splitModuleSubdir(source)
 	// A registry address cannot carry a query.
-	if strings.Contains(source, "?") || query != "" {
+	if strings.Contains(source, "?") {
 		return "", "", false
 	}
 	parts := strings.Split(pkg, "/")

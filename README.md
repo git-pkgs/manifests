@@ -458,13 +458,13 @@ skips rather than errors. Two kinds of entry are declarations and direct
   Anything else is a remote package named by the module's own name, without a
   PURL. `git::` and `git://` URLs, `git@host:path`, `github.com/...` and
   `bitbucket.org/...`, also after `git::`, are a `git` `Source` with the URL
-  Terraform clones, `?ref=` as `Ref` and a `//subdir` as `Rel`. The query is
-  separated before the subdirectory, so query text never reaches `Rel`. Other getters such as `s3::`, `gcs::` and `hg::` and
-  plain `http(s)` archives are a `url` `Source`. Credentials and every other
-  query parameter are dropped, because go-getter reads keys such as `sshkey`
-  and `aws_access_key_secret` from the query. A version on a remote module is
-  ignored, as Terraform rejects it. Sources Terraform would read as an
-  absolute path or another shorthand are skipped.
+  Terraform clones, `?ref=` as `Ref` and a `//subdir` as `Rel`. Other getters
+  such as `s3::`, `gcs::` and `hg::` and plain `http(s)` archives are a `url`
+  `Source`. Credentials and every other query parameter are dropped, because
+  go-getter reads keys such as `sshkey` and `aws_access_key_secret` from the
+  query. A version on a remote module is ignored, as Terraform rejects it.
+  Sources Terraform would read as an absolute path or another shorthand are
+  skipped.
 
 Registry entries get a `terraform` PURL without a version. A hostname other
 than `registry.terraform.io` sets `RegistryURL` and a `repository_url`
