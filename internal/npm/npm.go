@@ -1046,35 +1046,31 @@ func (p *npmLsParser) Parse(filename string, content []byte) (*core.Result, erro
 	return &core.Result{Dependencies: parseNpmLsDeps(ls.Dependencies, make(map[string]bool))}, nil
 }
 
+// parseNpmLsDeps walks the tree in sorted order and reports each installed version once, so
+// a package nested at two versions gives both, as the package-lock.json parsers do.
 func parseNpmLsDeps(deps map[string]npmLsDep, seen map[string]bool) []core.Dependency {
 	var result []core.Dependency
 
-	for name, dep := range deps {
-		if seen[name] {
-			continue
+	for _, name := range slices.Sorted(maps.Keys(deps)) {
+		dep := deps[name]
+		if key := name + "@" + dep.Version; !seen[key] {
+			seen[key] = true
+			scope := core.Runtime
+			if dep.Dev {
+				scope = core.Development
+			}
+			dependency := core.Dependency{
+				Name:      name,
+				Version:   dep.Version,
+				Scope:     scope,
+				Integrity: dep.Integrity,
+				Direct:    false,
+			}
+			setNpmLockSource(&dependency, dep.Resolved)
+			result = append(result, dependency)
 		}
-		seen[name] = true
-
-		scope := core.Runtime
-		if dep.Dev {
-			scope = core.Development
-		}
-
-		dependency := core.Dependency{
-			Name:      name,
-			Version:   dep.Version,
-			Scope:     scope,
-			Integrity: dep.Integrity,
-			Direct:    false,
-		}
-		setNpmLockSource(&dependency, dep.Resolved)
-		result = append(result, dependency)
-
-		// Recursively add nested dependencies
-		if len(dep.Dependencies) > 0 {
-			nested := parseNpmLsDeps(dep.Dependencies, seen)
-			result = append(result, nested...)
-		}
+		// A version repeated deeper can still have children found nowhere else.
+		result = append(result, parseNpmLsDeps(dep.Dependencies, seen)...)
 	}
 
 	return result
