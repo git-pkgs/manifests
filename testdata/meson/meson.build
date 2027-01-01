@@ -1,17 +1,13 @@
-project('demo', 'c', version: '1.2.3', license: ['MIT', 'BSD-3-Clause'],
-        default_options: ['warning_level=2'])
-# dependency('comment')
-message('dependency(\'embedded\')')
-message('''dependency('multiline')''')
-z = dependency('zlib', version: '>=1.2')
-d = dependency(dep_name)
-concat = dependency('dynamic' + suffix)
-formatted = dependency(f'@prefix@-lib')
-obj.dependency('method')
-if get_option('ssl')
-  ssl = dependency(
-    'openssl',
-    required: false,
-    fallback: ['openssl', 'ssl_dep'],
-  )
-endif
+project('render-demo', 'c',
+  version: '1.2.0',
+  license: ['MIT', 'BSD-3-Clause'],
+)
+zlib = dependency('zlib') # dependency('comment')
+crypto = dependency('crypto', native: false)
+generator = dependency('generator', native: true)
+deps = [dependency('thread-lib', native: get_option('native_tools'))]
+marker = '''dependency('inside-triple')'''
+message('dependency(\'inside-string\')')
+dynamic = dependency('prefix-' + get_option('arch'))
+indirect = provider.dependency('method')
+subdir('unread')
