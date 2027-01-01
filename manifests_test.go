@@ -47,6 +47,8 @@ func TestParseAllEcosystems(t *testing.T) {
 		{"nix flake.lock", "testdata/nix/flake.lock", "nix", Lockfile},
 		{"vagrant Vagrantfile", "testdata/vagrant/Vagrantfile", "vagrant", Manifest},
 		{"terraform .terraform.lock.hcl", "testdata/terraform/.terraform.lock.hcl", "terraform", Lockfile},
+		{"terraform main.tf", "testdata/terraform/main.tf", "terraform", Manifest},
+		{"terraform versions.tofu", "testdata/terraform/versions.tofu", "terraform", Manifest},
 		{"hackage stack.yaml", "testdata/hackage/stack.yaml", "hackage", Manifest},
 		{"hex rebar.config", "testdata/rebar/rebar.config", "hex", Manifest},
 		{"clojars deps.edn", "testdata/clojure/deps.edn", "clojars", Manifest},

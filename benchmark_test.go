@@ -52,6 +52,7 @@ var benchmarkFixtures = map[string][]string{
 	// HCL parsers
 	"hcl": {
 		"testdata/terraform/.terraform.lock.hcl",
+		"testdata/terraform/main.tf",
 	},
 	// Line-based/regex parsers
 	"regex": {
