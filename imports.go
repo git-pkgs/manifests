@@ -42,6 +42,7 @@ import (
 	_ "github.com/git-pkgs/manifests/internal/lake"
 	_ "github.com/git-pkgs/manifests/internal/luarocks"
 	_ "github.com/git-pkgs/manifests/internal/maven"
+	_ "github.com/git-pkgs/manifests/internal/meson"
 	_ "github.com/git-pkgs/manifests/internal/nimble"
 	_ "github.com/git-pkgs/manifests/internal/nix"
 	_ "github.com/git-pkgs/manifests/internal/npm"

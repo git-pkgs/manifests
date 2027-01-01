@@ -80,6 +80,7 @@ func main() {
 | lean | lakefile.toml, lakefile.lean | lake-manifest.json |
 | luarocks | *.rockspec | |
 | maven | pom.xml, ivy.xml, build.gradle, build.gradle.kts, build.sbt, build.mill, build.sc, *.pom, dependencies.properties (*-dependencies.properties), libs.versions.toml (*.versions.toml), *-<version>.module (build/publications/*/module.json), META-INF/MANIFEST.MF (OSGi) | gradle.lockfile, gradle-dependencies-q.txt, maven-resolved-dependencies.txt, maven.graph.json, verification-metadata.xml, dependencies.lock, gradle-html-dependency-report.js, dependencies-*.dot, *-compile.xml, *-test.xml, *-runtime.xml, *-provided.xml, build.sbt.lock |
+| meson | meson.build | |
 | nimble | *.nimble | |
 | nix | flake.nix | flake.lock, nix/sources.json, npins/sources.json |
 | pre-commit | .pre-commit-config.yaml, prek.toml | |
@@ -397,6 +398,15 @@ feature executables are optional, while examples and tests retain their
 development and test scopes. The parser reports the package version only
 when it starts with a digit. It does not read version files, fetch
 dependencies or assign PURLs.
+
+**Meson:** `meson.build` reports the literal project name, version, and license
+(string or list), plus direct, single-name `dependency()` lookups. Only an
+explicit `native: true` lookup has build scope; other lookups have runtime
+scope. A lookup may target pkg-config or CMake, so it has no PURL. Calls
+in conditional branches describe declarations, not the resolved build.
+The parser skips computed names, alternative-name lookups and unsupported
+escapes. It does not run Meson, expand variables, evaluate conditions or
+follow imports, subdirectories or subprojects.
 
 **Flix:** The package name in `flix.toml` keeps the full `github:owner/repo`
 identifier used by dependents. It falls back to the legacy name if no
