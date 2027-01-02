@@ -46,6 +46,7 @@ func TestParseAllEcosystems(t *testing.T) {
 		{"helm requirements.lock", "testdata/helm/legacy/requirements.lock", "helm", Lockfile},
 		{"nix flake.lock", "testdata/nix/flake.lock", "nix", Lockfile},
 		{"vagrant Vagrantfile", "testdata/vagrant/Vagrantfile", "vagrant", Manifest},
+		{"puppet Puppetfile", "testdata/puppet/Puppetfile", "puppet", Manifest},
 		{"terraform .terraform.lock.hcl", "testdata/terraform/.terraform.lock.hcl", "terraform", Lockfile},
 		{"terraform main.tf", "testdata/terraform/main.tf", "terraform", Manifest},
 		{"terraform versions.tofu", "testdata/terraform/versions.tofu", "terraform", Manifest},
@@ -98,7 +99,7 @@ func TestEcosystems(t *testing.T) {
 		seen[e] = true
 	}
 
-	for _, want := range []string{"npm", "gem", "cargo", "golang", "pypi", "maven", "chef", "helm", "vagrant", "octave", "terraform"} {
+	for _, want := range []string{"npm", "gem", "cargo", "golang", "pypi", "maven", "chef", "helm", "vagrant", "octave", "terraform", "puppet"} {
 		if !slices.Contains(got, want) {
 			t.Errorf("Ecosystems() missing %q", want)
 		}
@@ -165,6 +166,36 @@ func TestChefManifestRegistrationAndCandidatePURLs(t *testing.T) {
 	for _, declaration := range result.Declarations {
 		if declaration.PURL != "" {
 			t.Errorf("Chef candidate declaration PURL = %q, want empty", declaration.PURL)
+		}
+	}
+}
+
+func TestPuppetfileRegistrationAndEmptyPURLs(t *testing.T) {
+	t.Parallel()
+
+	ecosystem, kind, ok := Identify("control-repo/Puppetfile")
+	if !ok || ecosystem != "puppet" || kind != Manifest {
+		t.Fatalf("Identify(Puppetfile) = %q, %q, %v; want puppet manifest", ecosystem, kind, ok)
+	}
+	content, err := os.ReadFile("testdata/puppet/Puppetfile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := Parse("Puppetfile", content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Dependencies) != 10 || len(result.Declarations) != 10 {
+		t.Fatalf("got %d dependencies and %d declarations, want 10 each", len(result.Dependencies), len(result.Declarations))
+	}
+	for _, dependency := range result.Dependencies {
+		if dependency.PURL != "" || dependency.Ecosystem != "puppet" {
+			t.Errorf("%s: PURL = %q, ecosystem = %q", dependency.Name, dependency.PURL, dependency.Ecosystem)
+		}
+	}
+	for _, declaration := range result.Declarations {
+		if declaration.PURL != "" {
+			t.Errorf("%s: declaration PURL = %q, want empty", declaration.Name, declaration.PURL)
 		}
 	}
 }

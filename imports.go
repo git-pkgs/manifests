@@ -50,6 +50,7 @@ import (
 	_ "github.com/git-pkgs/manifests/internal/opam"
 	_ "github.com/git-pkgs/manifests/internal/precommit"
 	_ "github.com/git-pkgs/manifests/internal/pub"
+	_ "github.com/git-pkgs/manifests/internal/puppet"
 	_ "github.com/git-pkgs/manifests/internal/pypi"
 	_ "github.com/git-pkgs/manifests/internal/rebar"
 	_ "github.com/git-pkgs/manifests/internal/rpm"

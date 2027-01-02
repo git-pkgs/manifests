@@ -1,0 +1,32 @@
+# Control repo Puppetfile read by r10k.
+forge 'https://forge.puppet.com'
+moduledir 'modules'
+
+# Forge modules
+mod 'puppetlabs/stdlib', '9.4.1'
+mod 'puppetlabs-concat', '9.0.2'
+mod 'puppetlabs/ntp', :latest
+mod 'puppetlabs/firewall'
+mod 'puppetlabs/apt',
+  type:    'forge',
+  version: '9.1.0'
+
+# Git modules
+mod 'apache',
+  :git => 'https://github.com/puppetlabs/puppetlabs-apache',
+  :tag => 'v12.0.0'
+mod 'hieradata',
+  :git    => 'git@git.example.com:organization/hieradata.git',
+  :branch => :control_branch,
+  :default_branch => 'main'
+mod 'puppetlabs-mysql',
+  type:    'git',
+  source:  'https://github.com/puppetlabs/puppetlabs-mysql',
+  version: '2098a17'
+
+# Local and tarball modules
+mod 'site', :local => true
+mod 'internal',
+  type:    'tarball',
+  source:  'https://repo.example.com/puppet/internal-1.0.0.tar.gz',
+  version: 'aedd6dc1a5136c6a1a1ec2f285df2a70b0fe4c9effb254b5a1f58116e4c1659e'
