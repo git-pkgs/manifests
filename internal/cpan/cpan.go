@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/git-pkgs/manifests/internal/core"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -176,6 +178,12 @@ func (p *cpanfileSnapshotParser) Parse(filename string, content []byte) (*core.R
 	return &core.Result{Dependencies: deps}, nil
 }
 
+// perlSection is a section of Makefile.PL or Build.PL and the scope of its modules.
+type perlSection struct {
+	name  string
+	scope core.Scope
+}
+
 // makefilePLParser parses Makefile.PL files.
 type makefilePLParser struct{}
 
@@ -189,16 +197,16 @@ func (p *makefilePLParser) Parse(filename string, content []byte) (*core.Result,
 	text := string(content)
 	seen := make(map[string]bool)
 
-	// Find PREREQ_PM, BUILD_REQUIRES, TEST_REQUIRES, CONFIGURE_REQUIRES sections
-	sections := map[string]core.Scope{
-		"PREREQ_PM":          core.Runtime,
-		"BUILD_REQUIRES":     core.Build,
-		"TEST_REQUIRES":      core.Test,
-		"CONFIGURE_REQUIRES": core.Build,
+	// A module in several sections gets its scope and version from the first one.
+	sections := []perlSection{
+		{"PREREQ_PM", core.Runtime},
+		{"CONFIGURE_REQUIRES", core.Build},
+		{"BUILD_REQUIRES", core.Build},
+		{"TEST_REQUIRES", core.Test},
 	}
 
-	for section, scope := range sections {
-		deps = append(deps, parsePerlHashSection(text, section, scope, seen)...)
+	for _, section := range sections {
+		deps = append(deps, parsePerlHashSection(text, section.name, section.scope, seen)...)
 	}
 
 	return &core.Result{Dependencies: deps}, nil
@@ -212,16 +220,16 @@ func (p *buildPLParser) Parse(filename string, content []byte) (*core.Result, er
 	text := string(content)
 	seen := make(map[string]bool)
 
-	// Find requires, build_requires, test_requires, configure_requires sections
-	sections := map[string]core.Scope{
-		"requires":           core.Runtime,
-		"build_requires":     core.Build,
-		"test_requires":      core.Test,
-		"configure_requires": core.Build,
+	// A module in several sections gets its scope and version from the first one.
+	sections := []perlSection{
+		{"requires", core.Runtime},
+		{"configure_requires", core.Build},
+		{"build_requires", core.Build},
+		{"test_requires", core.Test},
 	}
 
-	for section, scope := range sections {
-		deps = append(deps, parsePerlHashSection(text, section, scope, seen)...)
+	for _, section := range sections {
+		deps = append(deps, parsePerlHashSection(text, section.name, section.scope, seen)...)
 	}
 
 	return &core.Result{Dependencies: deps}, nil
@@ -346,14 +354,22 @@ func (p *metaJSONParser) Parse(filename string, content []byte) (*core.Result, e
 		"develop":   core.Development,
 	}
 
-	for phase, requirements := range meta.Prereqs {
+	// A module in several phases gets its scope and version from the first one.
+	phases := keysInOrder(meta.Prereqs, "runtime", "configure", "build", "test", "develop")
+	for _, phase := range phases {
+		requirements := meta.Prereqs[phase]
 		scope := phaseScopes[phase]
 		if scope == "" {
 			scope = core.Runtime
 		}
 
-		for _, mods := range requirements {
-			for name, version := range mods {
+		for _, relation := range keysInOrder(requirements, "requires", "recommends", "suggests") {
+			if relation == "conflicts" { // versions that don't work with this distribution
+				continue
+			}
+			mods := requirements[relation]
+			for _, name := range slices.Sorted(maps.Keys(mods)) {
+				version := mods[name]
 				if name == perlPackage || seen[name] {
 					continue
 				}
@@ -370,6 +386,22 @@ func (p *metaJSONParser) Parse(filename string, content []byte) (*core.Result, e
 	}
 
 	return &core.Result{Name: meta.Name, Version: meta.Version, Dependencies: deps}, nil
+}
+
+// keysInOrder returns the keys of m: those in first, in that order, then the others sorted.
+func keysInOrder[V any](m map[string]V, first ...string) []string {
+	keys := make([]string, 0, len(m))
+	for _, key := range first {
+		if _, ok := m[key]; ok {
+			keys = append(keys, key)
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(m)) {
+		if !slices.Contains(first, key) {
+			keys = append(keys, key)
+		}
+	}
+	return keys
 }
 
 // metaYMLParser parses META.yml files.
@@ -394,19 +426,21 @@ func (p *metaYMLParser) Parse(filename string, content []byte) (*core.Result, er
 	var deps []core.Dependency
 	seen := make(map[string]bool)
 
-	sections := map[*map[string]any]core.Scope{
-		&meta.Requires:          core.Runtime,
-		&meta.BuildRequires:     core.Build,
-		&meta.ConfigureRequires: core.Build,
-		&meta.TestRequires:      core.Test,
-		&meta.Recommends:        core.Optional,
+	// A module in several sections gets its scope and version from the first one.
+	sections := []struct {
+		mods  map[string]any
+		scope core.Scope
+	}{
+		{meta.Requires, core.Runtime},
+		{meta.ConfigureRequires, core.Build},
+		{meta.BuildRequires, core.Build},
+		{meta.TestRequires, core.Test},
+		{meta.Recommends, core.Optional},
 	}
 
-	for mods, scope := range sections {
-		if mods == nil || *mods == nil {
-			continue
-		}
-		for name, ver := range *mods {
+	for _, section := range sections {
+		for _, name := range slices.Sorted(maps.Keys(section.mods)) {
+			ver := section.mods[name]
 			if name == perlPackage || seen[name] {
 				continue
 			}
@@ -425,7 +459,7 @@ func (p *metaYMLParser) Parse(filename string, content []byte) (*core.Result, er
 			deps = append(deps, core.Dependency{
 				Name:    name,
 				Version: version,
-				Scope:   scope,
+				Scope:   section.scope,
 				Direct:  true,
 			})
 		}
