@@ -338,10 +338,10 @@ func declarationPURL(ecosystem string, declaration core.Declaration) string {
 // makePURL creates a Package URL for a dependency.
 func makePURL(ecosystem, name, version, registryURL string) string {
 	// Chef and Vagrant are candidate PURL types without accepted name or
-	// namespace rules. Alire, Buf, FPM and Octave have no registered PURL type.
-	// A Julia PURL requires a UUID, which only its parser can supply.
+	// namespace rules. Alire, Buf, FPM, Octave and Puppet have no registered
+	// PURL type. A Julia PURL requires a UUID, which only its parser can supply.
 	switch ecosystem {
-	case "alire", "chef", "vagrant", "buf", "fpm", "julia", "octave":
+	case "alire", "chef", "vagrant", "buf", "fpm", "julia", "octave", "puppet":
 		return ""
 	}
 	return purl.BuildPURLString(ecosystem, name, version, registryURL)
