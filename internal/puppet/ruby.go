@@ -57,7 +57,8 @@ func rubyStatements(content []byte) [][]token {
 		switch tok.kind {
 		case tokenEnd:
 			// Only an unclosed ( is recovered from, so a brace block body stays in its statement.
-			if continues(current) || len(open) > 0 && (!onlyParentheses(open) || !lexer.startsDeclaration()) {
+			recovered := len(open) > 0 && onlyParentheses(open) && lexer.startsDeclaration()
+			if !recovered && (continues(current) || len(open) > 0) {
 				continue
 			}
 			open = nil

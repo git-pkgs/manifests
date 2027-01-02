@@ -196,10 +196,17 @@ func TestPuppetfileRubySyntax(t *testing.T) {
 }
 
 func TestPuppetfileRecoversAfterUnclosedParenthesis(t *testing.T) {
-	result := parse(t, "mod('owner/broken', '1.0'\nmod 'owner/valid', '2.0'\n")
 	want := []module{{"owner-valid", "2.0", core.Source{}}}
+	for _, broken := range []string{"mod('owner/broken', '1.0'", "mod('owner/broken', '1.0',", "mod('owner/broken',"} {
+		result := parse(t, broken+"\nmod 'owner/valid', '2.0'\n")
+		if got := modules(result); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: modules = %+v, want %+v", broken, got, want)
+		}
+	}
+	// A call continued across lines with a trailing comma is still one declaration.
+	result := parse(t, "mod('owner/valid',\n  '2.0')\n")
 	if got := modules(result); !reflect.DeepEqual(got, want) {
-		t.Errorf("modules = %+v, want %+v", got, want)
+		t.Errorf("continued call: modules = %+v, want %+v", got, want)
 	}
 }
 
