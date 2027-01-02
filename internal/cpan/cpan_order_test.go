@@ -42,13 +42,14 @@ requires: {A: '1'}
 			"build":     {"requires": {"C": "3", "B": "3", "A": "3"}},
 			"configure": {"requires": {"B": "2", "A": "2"}},
 			"runtime":   {"requires": {"A": "1"}}}}`,
-			[]expectedDep{{"A", "1", core.Runtime}, {"B", "2", core.Build}, {"C", "3", core.Build}, {"D", "4", core.Test}, {"E", "5", core.Development}, {"Z", "6", core.Runtime}}},
+			[]expectedDep{{"A", "1", core.Runtime}, {"B", "2", core.Build}, {"C", "3", core.Build}, {"D", "4", core.Test}, {"E", "5", core.Development}, {"Z", "6", core.Development}}},
 		{"META.json relations", &metaJSONParser{}, `{"prereqs": {"runtime": {
+			"x_z":        {"Z": "5"},
 			"x_other":    {"Z": "4", "C": "4", "B": "4", "A": "4"},
 			"suggests":   {"C": "3", "B": "3", "A": "3"},
 			"recommends": {"B": "2", "A": "2"},
 			"requires":   {"A": "1"}}}}`,
-			[]expectedDep{{"A", "1", core.Runtime}, {"B", "2", core.Runtime}, {"C", "3", core.Runtime}, {"Z", "4", core.Runtime}}},
+			[]expectedDep{{"A", "1", core.Runtime}, {"B", "2", core.Optional}, {"C", "3", core.Optional}, {"Z", "4", core.Optional}}},
 		{"META.json conflicts", &metaJSONParser{}, `{"prereqs": {
 			"runtime": {"conflicts": {"A": "< 2", "B": "< 2"}},
 			"test":    {"requires": {"A": "2"}}}}`,
@@ -61,7 +62,14 @@ requires: {A: '1'}
 			"x_c": {"requires": {"C": "3", "B": "3", "A": "3"}},
 			"x_b": {"requires": {"B": "2", "A": "2"}},
 			"x_a": {"requires": {"A": "1"}}}}`,
-			[]expectedDep{{"A", "1", core.Runtime}, {"B", "2", core.Runtime}, {"C", "3", core.Runtime}}},
+			[]expectedDep{{"A", "1", core.Development}, {"B", "2", core.Development}, {"C", "3", core.Development}}},
+		{"META.json required and recommended", &metaJSONParser{}, `{"prereqs": {
+			"x_other":   {"requires": {"F": "9", "E": "9"}, "recommends": {"Z": "8", "F": "8"}},
+			"build":     {"suggests": {"E": "7", "D": "7"}},
+			"runtime":   {"suggests": {"D": "6", "C": "6", "B": "6"}, "recommends": {"C": "5", "B": "5", "A": "5"}},
+			"develop":   {"requires": {"B": "4", "A": "4"}},
+			"configure": {"requires": {"A": "3"}}}}`,
+			[]expectedDep{{"A", "3", core.Build}, {"B", "4", core.Development}, {"C", "5", core.Optional}, {"D", "6", core.Optional}, {"E", "7", core.Build}, {"F", "9", core.Development}, {"Z", "8", core.Development}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

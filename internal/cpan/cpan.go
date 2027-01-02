@@ -346,46 +346,69 @@ func (p *metaJSONParser) Parse(filename string, content []byte) (*core.Result, e
 	var deps []core.Dependency
 	seen := make(map[string]bool)
 
-	phaseScopes := map[string]core.Scope{
-		"runtime":   core.Runtime,
-		"build":     core.Build,
-		"test":      core.Test,
-		"configure": core.Build,
-		"develop":   core.Development,
-	}
-
-	// A module in several phases gets its scope and version from the first one.
-	phases := keysInOrder(meta.Prereqs, "runtime", "configure", "build", "test", "develop")
-	for _, phase := range phases {
-		requirements := meta.Prereqs[phase]
-		scope := phaseScopes[phase]
-		if scope == "" {
-			scope = core.Runtime
-		}
-
-		for _, relation := range keysInOrder(requirements, "requires", "recommends", "suggests") {
-			if relation == "conflicts" { // versions that don't work with this distribution
+	// A module in several sections gets its scope and version from the first one.
+	for _, section := range metaJSONSections(meta.Prereqs) {
+		mods := meta.Prereqs[section.phase][section.relation]
+		for _, name := range slices.Sorted(maps.Keys(mods)) {
+			if name == perlPackage || seen[name] {
 				continue
 			}
-			mods := requirements[relation]
-			for _, name := range slices.Sorted(maps.Keys(mods)) {
-				version := mods[name]
-				if name == perlPackage || seen[name] {
-					continue
-				}
-				seen[name] = true
+			seen[name] = true
 
-				deps = append(deps, core.Dependency{
-					Name:    name,
-					Version: version,
-					Scope:   scope,
-					Direct:  true,
-				})
-			}
+			deps = append(deps, core.Dependency{
+				Name:    name,
+				Version: mods[name],
+				Scope:   section.scope(),
+				Direct:  true,
+			})
 		}
 	}
 
 	return &core.Result{Name: meta.Name, Version: meta.Version, Dependencies: deps}, nil
+}
+
+// metaJSONSection is a list of modules in the prereqs of META.json.
+type metaJSONSection struct {
+	phase, relation string
+}
+
+// metaJSONSections returns the sections of prereqs in the order they are read: first what the
+// phases require, then what they recommend and suggest, and custom phases last.
+func metaJSONSections(prereqs map[string]map[string]map[string]string) []metaJSONSection {
+	relations := []string{"requires", "recommends", "suggests"}
+
+	var sections []metaJSONSection
+	for _, relation := range relations {
+		for _, phase := range []string{"runtime", "configure", "build", "test", "develop"} {
+			sections = append(sections, metaJSONSection{phase, relation})
+		}
+	}
+	for _, phase := range slices.Sorted(maps.Keys(prereqs)) {
+		for _, relation := range keysInOrder(prereqs[phase], relations...) {
+			section := metaJSONSection{phase, relation}
+			if relation == "conflicts" || slices.Contains(sections, section) { // conflicts are versions that don't work
+				continue
+			}
+			sections = append(sections, section)
+		}
+	}
+	return sections
+}
+
+func (s metaJSONSection) scope() core.Scope {
+	switch s.phase {
+	case "runtime":
+		if s.relation == "requires" {
+			return core.Runtime
+		}
+		return core.Optional
+	case "configure", "build":
+		return core.Build
+	case "test":
+		return core.Test
+	default: // develop, and custom phases such as x_Dist_Zilla, which CPAN clients don't install
+		return core.Development
+	}
 }
 
 // keysInOrder returns the keys of m: those in first, in that order, then the others sorted.
