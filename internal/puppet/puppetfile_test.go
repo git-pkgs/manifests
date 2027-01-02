@@ -152,6 +152,49 @@ mod "owner/d", "1.0 \"quoted\""
 	}
 }
 
+func TestPuppetfileRubySyntax(t *testing.T) {
+	kept := []module{{"owner-kept", "1.0", core.Source{}}}
+	tests := map[string]struct {
+		content string
+		want    []module
+	}{
+		"brace block":       {"[].each { |x|\n  mod 'owner/conditional', '1.0'\n}\nmod 'owner/kept', '1.0'\n", kept},
+		"assigned if":       {"x = if false\n  mod 'owner/conditional', '1.0'\nend\nmod 'owner/kept', '1.0'\n", kept},
+		"assigned case":     {"x = case y\nwhen 1\n  mod 'owner/conditional', '1.0'\nend\nmod 'owner/kept', '1.0'\n", kept},
+		"modifier if":       {"x = 1 if y\nmod 'owner/kept', '1.0'\n", kept},
+		"endless def":       {"def helper = true\nmod 'owner/kept', '1.0'\n", kept},
+		"endless def args":  {"def helper(a) = a\nmod 'owner/kept', '1.0'\n", kept},
+		"setter def":        {"def x=(v)\n  mod 'owner/in_def', '1.0'\nend\nmod 'owner/kept', '1.0'\n", kept},
+		"while do":          {"while false do\n  mod 'owner/conditional', '1.0'\nend\nmod 'owner/kept', '1.0'\n", kept},
+		"until do":          {"until true do\n  mod 'owner/conditional', '1.0'\nend\nmod 'owner/kept', '1.0'\n", kept},
+		"for do":            {"for x in [] do\n  mod 'owner/conditional', '1.0'\nend\nmod 'owner/kept', '1.0'\n", kept},
+		"begin end while":   {"begin\n  mod 'owner/loop', '1.0'\nend while false\nmod 'owner/kept', '1.0'\n", kept},
+		"method named end":  {"if false\n  x.end\n  mod 'owner/conditional', '1.0'\nend\nmod 'owner/kept', '1.0'\n", kept},
+		"end marker":        {"mod 'owner/kept', '1.0'\n__END__\nmod 'owner/not_a_module', '1.0'\n", kept},
+		"percent words":     {"words = %w(can't)\nmod 'owner/kept', '1.0'\n", kept},
+		"nested percent":    {"q = %q(a (b) ')\nmod 'owner/kept', '1.0'\n", kept},
+		"multiline percent": {"q = %q{\nmod 'owner/in_string', '1.0'\n}\nmod 'owner/kept', '1.0'\n", kept},
+		"modulo":            {"x = 10 % 3\ny = x %3\nmod 'owner/kept', '1.0'\n", kept},
+		"regex":             {"pattern = /can't/\nmod 'owner/kept', '1.0'\n", kept},
+		"regex class":       {"pattern = /[\\/']/i\nmod 'owner/kept', '1.0'\n", kept},
+		"multiline regex":   {"pattern = /\nmod 'owner\\/in_regex'\n/x\nmod 'owner/kept', '1.0'\n", kept},
+		"division":          {"x = a / 2\ny = 4/2\nmod 'owner/kept', '1.0'\n", kept},
+		"lowercase heredoc": {"notes = <<text\nmod 'owner/heredoc', '1.0'\ntext\nmod 'owner/kept', '1.0'\n", kept},
+		"shift":             {"list = []\nlist << 'a'\nlist <<'b'\nmod 'owner/kept', '1.0'\n", kept},
+		"trailing comma":    {"mod('owner/kept', '1.0',)\n", kept},
+		"unicode escape":    {"mod \"owner\\u002fkept\", \"1\\x2e0\"\n", kept},
+		"braced unicode":    {"mod \"owner\\u{2f}kept\", \"\\0611.0\"\n", []module{{"owner-kept", "11.0", core.Source{}}}},
+		"control escape":    {"mod \"owner/\\ckept\", '1.0'\nmod 'owner/kept', '1.0'\n", kept},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			if got := modules(parse(t, tt.content)); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("modules = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestPuppetfileRecoversAfterUnclosedParenthesis(t *testing.T) {
 	result := parse(t, "mod('owner/broken', '1.0'\nmod 'owner/valid', '2.0'\n")
 	want := []module{{"owner-valid", "2.0", core.Source{}}}

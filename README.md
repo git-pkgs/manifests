@@ -500,7 +500,7 @@ call stays a declaration.
 - Tarball, from `type: 'tarball'`, is a `url` `Source`, and a SHA-256 `version` or `checksum` is `Integrity` as `sha256-<hex>`.
 - librarian-puppet `:github_tarball` gives a `github` `Source` and `:path` alone a `path` `Source`.
 
-Each `forge` URL is kept in `Sources` as a `registry` entry. Subversion modules are skipped, since no `Source` kind describes them, as are modules with a title r10k rejects, with an interpolated string or other Ruby expression as an argument or inside a block, conditional or method definition. Comments, `=begin` blocks and heredoc bodies are not read.
+Each `forge` URL is kept in `Sources` as a `registry` entry. Subversion modules are skipped, since no `Source` kind describes them, as are modules with a title r10k rejects, with an interpolated string or other Ruby expression as an argument or inside a block, conditional or method definition, including a brace block and an `x = if` expression. Comments, `=begin` blocks, heredoc bodies, `%w()` and other percent literals, regular expressions and anything after `__END__` are not read. Double-quoted strings decode Ruby's escapes, such as `\u002f` for `/`, while one with interpolation or a `\c` or `\M-` escape is not a literal.
 
 **Config files:** package manager configuration that redirects installs to another registry is parsed with kind `config` and fills `Registries` instead of `Dependencies`. `.npmrc` is a config file too and still reports `Publication.Provenance`.
 
