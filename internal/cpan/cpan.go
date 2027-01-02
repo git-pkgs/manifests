@@ -432,10 +432,10 @@ func (p *metaYMLParser) Parse(filename string, content []byte) (*core.Result, er
 		scope core.Scope
 	}{
 		{meta.Requires, core.Runtime},
-		{meta.Recommends, core.Optional},
 		{meta.ConfigureRequires, core.Build},
 		{meta.BuildRequires, core.Build},
 		{meta.TestRequires, core.Test},
+		{meta.Recommends, core.Optional},
 	}
 
 	for _, section := range sections {

@@ -28,13 +28,13 @@ func TestModuleInSeveralSections(t *testing.T) {
 			requires => {'A' => '1'},`,
 			[]expectedDep{{"A", "1", core.Runtime}, {"B", "2", core.Build}, {"C", "3", core.Build}, {"Z", "4", core.Test}}},
 		{"META.yml", &metaYMLParser{}, `
-test_requires: {Z: '5', D: '5', C: '5', B: '5', A: '5'}
-build_requires: {D: '4', C: '4', B: '4', A: '4'}
-configure_requires: {C: '3', B: '3', A: '3'}
-recommends: {B: '2', A: '2'}
+recommends: {Z: '5', D: '5', C: '5', B: '5', A: '5'}
+test_requires: {D: '4', C: '4', B: '4', A: '4'}
+build_requires: {C: '3', B: '3', A: '3'}
+configure_requires: {B: '2', A: '2'}
 requires: {A: '1'}
 `,
-			[]expectedDep{{"A", "1", core.Runtime}, {"B", "2", core.Optional}, {"C", "3", core.Build}, {"D", "4", core.Build}, {"Z", "5", core.Test}}},
+			[]expectedDep{{"A", "1", core.Runtime}, {"B", "2", core.Build}, {"C", "3", core.Build}, {"D", "4", core.Test}, {"Z", "5", core.Optional}}},
 		{"META.json phases", &metaJSONParser{}, `{"prereqs": {
 			"x_other":   {"requires": {"Z": "6", "E": "6", "D": "6", "C": "6", "B": "6", "A": "6"}},
 			"develop":   {"requires": {"E": "5", "D": "5", "C": "5", "B": "5", "A": "5"}},
